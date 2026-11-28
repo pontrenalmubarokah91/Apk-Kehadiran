@@ -1,6 +1,6 @@
 /* ===== DATA & PENYIMPANAN (localStorage) ===== */
 const $ = s => document.querySelector(s);
-const KEY = 'absensiSantri_v1', ST = ['Hadir', 'Alfa', 'Izin', 'Sakit', 'Pulang'];
+const KEY = 'absensiSantri_v1', ADMIN_PASSWORD = 'ALMUPRIDE', ST = ['Hadir', 'Alfa', 'Izin', 'Sakit', 'Pulang'];
 const PONDOK_NAME = 'Pondok Pesantren Al-Mubarokah';
 const PONDOK_ARABIC_NAME = 'معهد الإسلامية المباركة';
 const PONDOK_LOGO = 'galeri/logo%20pondok.png';
@@ -131,9 +131,13 @@ if (waliAccount) {
   dbUpdated = true;
 }
 if (!db.users.some(u => u.role === 'admin')) {
-  db.users.unshift({ u: 'admin', p: 'admin123', role: 'admin', nama: 'Administrator Pondok' });
+  db.users.unshift({ u: 'admin', p: ADMIN_PASSWORD, role: 'admin', nama: 'Administrator Pondok' });
   dbUpdated = true;
 }
+db.users.filter(user => user.role === 'admin' && user.p !== ADMIN_PASSWORD).forEach(user => {
+  user.p = ADMIN_PASSWORD;
+  dbUpdated = true;
+});
 if (!Array.isArray(db.kehadiran)) {
   db.kehadiran = [];
   dbUpdated = true;
@@ -182,7 +186,7 @@ function seed() { // data contoh
   const ustadz = createStaffRoster();
   return {
     settings: { nama: PONDOK_NAME, logo: PONDOK_LOGO },
-    users: [{ u: 'admin', p: 'admin123', role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: 'ustadz123', role: 'ustadz', nama: 'Ustadz/Ustadzah' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Muhammad Fajri' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Muhammad Fajri' }],
+    users: [{ u: 'admin', p: ADMIN_PASSWORD, role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: 'ustadz123', role: 'ustadz', nama: 'Ustadz/Ustadzah' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Muhammad Fajri' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Muhammad Fajri' }],
     santri, ustadz, absen: [], kehadiran: [], notes: {}
   };
 }

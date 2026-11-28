@@ -153,6 +153,8 @@ tr:nth-child(even) td{background:#fbfaf3}
  .welcome{margin-bottom:2px}
  .welcome-icon{margin-bottom:11px}
  .welcome h2{font-size:25px}
+ #login .scroll-reveal{opacity:0;transform:translateY(16px);transition:opacity .65s ease,transform .65s cubic-bezier(.2,.7,.2,1)}
+ #login .scroll-reveal.is-visible{opacity:1;transform:translateY(0)}
 }
 @media(max-width:390px){.role-picker{grid-template-columns:1fr}}
 @media print{

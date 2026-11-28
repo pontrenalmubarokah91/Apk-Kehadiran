@@ -306,7 +306,31 @@ function chPw() {
 }
 
 /* ===== INIT ===== */
+function setupLoginScrollReveal() {
+  if (!window.matchMedia('(max-width: 900px)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !('IntersectionObserver' in window)) return;
+
+  const targets = document.querySelectorAll(
+    '#login .login-brand, #login .welcome, #login .role-field, #login .login-content > label, #login .login-submit'
+  );
+  const observer = new IntersectionObserver((entries, currentObserver) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        currentObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -32px 0px' });
+
+  targets.forEach(target => {
+    target.classList.add('scroll-reveal');
+    observer.observe(target);
+  });
+}
+
 brandUI();
+setupLoginScrollReveal();
 const su = db.users.find(u => u.u === sessionStorage.getItem('me'));
 if (su && MENU.some(m => m[3].includes(su.role))) start(su);
 else if (su) sessionStorage.removeItem('me');

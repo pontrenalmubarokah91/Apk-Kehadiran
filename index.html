@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Absensi Santri</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- HALAMAN LOGIN -->
+<section id="login">
+  <form class="login-box" onsubmit="login(event)">
+    <div class="login-brand">
+      <div class="brand-lockup">
+        <div class="brand-mark"><div class="logo" id="loginLogo"><img src="galeri/logo%20pondok.png" alt="Logo Pondok Pesantren Al-Mubarokah"></div></div>
+        <h1 class="pname" id="loginName"><span class="login-name-line">Pondok Pesantren</span><span class="login-name-line">Al-Mubarokah</span></h1>
+      </div>
+      <p class="brand-copy">Membangun kedisiplinan dan akhlak mulia, dimulai dari kehadiran.</p>
+      <div class="brand-foot"><span class="brand-dot"></span> Sistem informasi kehadiran santri</div>
+    </div>
+    <div class="login-content">
+      <div class="welcome">
+        <span class="welcome-icon">✦</span>
+        <p class="eyebrow">SELAMAT DATANG</p>
+        <h2>Masuk ke akun Anda</h2>
+        <p class="muted">Kelola kehadiran dengan mudah dan tertib.</p>
+      </div>
+      <div class="role-field">
+        <span class="role-label" id="roleLabel">Masuk sebagai</span>
+        <select id="lr" hidden aria-hidden="true" tabindex="-1"><option value="admin">Admin</option><option value="ustadz">Ustadz</option><option value="wali">Wali Santri</option></select>
+        <div class="role-picker" role="group" aria-labelledby="roleLabel">
+          <button class="role-option selected" type="button" aria-pressed="true" onclick="chooseRole('admin',this)">
+            <img class="role-icon" src="galeri/Ikon%20Admin.jpg" alt="" aria-hidden="true"><span class="role-name">Admin</span><span class="role-note">Kelola seluruh data</span><span class="role-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="role-option" type="button" aria-pressed="false" onclick="chooseRole('ustadz',this)">
+            <img class="role-icon" src="galeri/Ikon%20Ustadz.jpg" alt="" aria-hidden="true"><span class="role-name">Ustadz</span><span class="role-note">Rekap &amp; scan</span><span class="role-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="role-option" type="button" aria-pressed="false" onclick="chooseRole('wali',this)">
+            <img class="role-icon" src="galeri/Ikon%20Wali%20santri.jpg" alt="" aria-hidden="true"><span class="role-name">Wali Santri</span><span class="role-note">Rekap kehadiran</span><span class="role-check" aria-hidden="true">✓</span>
+          </button>
+        </div>
+      </div>
+      <label>Username <input id="lu" required autocomplete="username" placeholder="Masukkan username"></label>
+      <label>Password
+        <span class="pw"><input id="lp" type="password" required autocomplete="current-password" placeholder="Masukkan password"><button class="password-toggle" type="button" aria-label="Tampilkan password" aria-pressed="false" onclick="togglePassword(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle><path class="eye-slash" d="M3 3 21 21"></path></svg></button></span>
+      </label>
+      <button class="btn login-submit" type="submit">Login</button>
+    </div>
+  </form>
+</section>
+
+<!-- APLIKASI UTAMA -->
+<div id="app" hidden>
+  <aside class="side noprint" id="side">
+    <div class="brand"><div class="logo sm" id="sideLogo"><img src="galeri/logo%20pondok.png" alt="Logo Pondok Pesantren Al-Mubarokah"></div><div class="brand-titles"><b class="pname" id="sideName"></b><span class="arabic-name" id="sideArabic" lang="ar" dir="rtl">معهد الإسلامية المباركة</span></div></div>
+    <nav id="nav"></nav>
+    <nav id="nav" onclick="if(event.target===this) side.classList.remove('open')"></nav>
+    <div class="account-panel">
+      <span class="account-icon" id="accountIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.7-3.5 3.1-5.5 7-5.5s6.3 2 7 5.5"></path></svg></span>
+      <span class="account-details"><small>Akun masuk</small><b id="accountRole"></b><span id="accountName"></span></span>
+    </div>
+    <button class="out" onclick="logout()">⎋ Logout</button>
+  </aside>
+  <button class="side-backdrop" type="button" aria-label="Tutup sidebar" onclick="side.classList.remove('open')"></button>
+  <div class="main">
+    <header class="top noprint">
+      <button class="burger" onclick="side.classList.toggle('open')">☰</button>
+      <h2 id="title"></h2>
+      <span id="who" class="who"></span>
+    </header>
+    <main id="view"></main>
+  </div>
+</div>
+
+<div id="modal" class="modal" hidden><div class="mbox" id="mbox"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

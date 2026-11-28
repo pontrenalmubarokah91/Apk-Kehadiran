@@ -88,6 +88,14 @@ if (db.settings.nama === 'Pondok Pesantren Al-Hidayah') {
 if (!db.settings.logo) { db.settings.logo = PONDOK_LOGO; dbUpdated = true; }
 const legacyNames = ['Ahmad Fauzi', 'Muhammad Rizki', 'Abdullah Hakim', 'Yusuf Ramadhan', 'Ibrahim Malik', 'Zainal Abidin', 'Hasan Basri', 'Umar Faruq', 'Salman Alfarisi', 'Ali Mustofa', 'Bilal Hidayat', 'Khalid Anwar'];
 const legacyStaffNames = ['Ust. Abdurrahman', 'Ust. Mahmud', 'Ust. Sulaiman', 'Ust. Idris'];
+if (!db.settings.rosterSeededV1) {
+  if (db.santri.length === 0) {
+    db.santri = createRoster();
+    dbUpdated = true;
+  }
+  db.settings.rosterSeededV1 = true;
+  dbUpdated = true;
+}
 const isLegacyRoster = db.santri.length === legacyNames.length && db.santri.every((s, i) => s.nama === legacyNames[i]);
 
 if (isLegacyRoster) {

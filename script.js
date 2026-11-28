@@ -150,7 +150,7 @@ if (dbUpdated) save();
 let me = null, page = 'dashboard', chart = null, scanner = null, tab = 's', lastScan = '', clockTimer = null;
 let santriKelompok = 'Banin', rekapKelompok = 'Banin', attendanceGroup = 'Banin', staffKelompok = 'Ustadz';
 let kartuJenis = 's';
-let scanMode = 's', pendingScan = null, entryPersonId = '';
+let scanMode = 's', pendingScan = null, entryPersonId = '', entryStudentName = '', entryStudentClass = '';
 let pageRevealObserver = null, pageRevealMutationObserver = null;
 const pageRevealTargets = new Set();
 
@@ -335,13 +335,13 @@ function absRows() {
   const q = ($('#aq').value || '').toLowerCase(), tgl = $('#ad').value;
   return db.kehadiran.filter(a => a.t === tab && a.tgl === tgl).map(a => ({ a, person: getAttendancePerson(a) }))
     .filter(x => x.person && (tab !== 'u' || x.person.jenis === staffKelompok) && (tab !== 's' || (x.person.kelompok || 'Belum ditentukan') === attendanceGroup))
-    .filter(x => (x.person.nama + ' ' + x.a.kegiatan + ' ' + x.a.kitab).toLowerCase().includes(q));
+    .filter(x => ((x.a.nama || x.person.nama) + ' ' + x.a.kegiatan + ' ' + x.a.kitab).toLowerCase().includes(q));
 }
 function drawAbs() {
   const rows = absRows();
   const headers = tab === 's' ? '<th>Kelompok</th><th>Nama</th><th>Kelas</th><th>Kegiatan</th><th>Kitab kuning</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>' : '<th>Jenis</th><th>Kode QR</th><th>Nama</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>';
   $('#abs').innerHTML = rows.length ? `<table><tr>${headers}</tr>${rows.map(({ a, person }) =>
-    `<tr>${tab === 's' ? `<td>${esc(person.kelompok || '')}</td><td>${esc(person.nama)}</td><td>${esc(person.kelas)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>`}</tr>`).join('')}</table>` : '<p class="muted">Belum ada catatan kehadiran untuk tanggal ini.</p>';
+    `<tr>${tab === 's' ? `<td>${esc(person.kelompok || '')}</td><td>${esc(a.nama || person.nama)}</td><td>${esc(a.kelas || person.kelas)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>`}</tr>`).join('')}</table>` : '<p class="muted">Belum ada catatan kehadiran untuk tanggal ini.</p>';
 }
 
 // -- Rekap
@@ -399,14 +399,14 @@ function drawRekap() {
     ? '<th>Kelompok</th><th>Nama</th><th>Kelas</th><th>Jenis kegiatan</th><th>Kitab kuning</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>'
     : '<th>Jenis</th><th>Kode QR</th><th>Nama</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>';
   $('#rk').innerHTML = `<h3 style="margin-top:12px">Rekap ${$('#rm').value} · ${groupName}</h3><p class="muted">${rows.length} catatan kehadiran</p>${rows.length ? `<table><tr>${headers}</tr>${rows.map(({ a, person }) =>
-    `<tr>${isSantri ? `<td>${esc(person.kelompok || 'Belum ditentukan')}</td><td>${esc(person.nama)}</td><td>${esc(person.kelas)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>`}</tr>`).join('')}</table>` : '<p class="muted">Belum ada data pada periode ini.</p>'}`;
+    `<tr>${isSantri ? `<td>${esc(person.kelompok || 'Belum ditentukan')}</td><td>${esc(a.nama || person.nama)}</td><td>${esc(a.kelas || person.kelas)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>`}</tr>`).join('')}</table>` : '<p class="muted">Belum ada data pada periode ini.</p>'}`;
 }
 function csv() {
   const isSantri = (admin() ? $('#rt').value : 's') === 's';
   const rows = [
     isSantri ? ['Kelompok', 'Nama', 'Kelas', 'Jenis kegiatan', 'Kitab kuning', 'Hari/Tanggal', 'Waktu', 'Keterangan'] : ['Jenis', 'Kode QR', 'Nama', 'Hari/Tanggal', 'Waktu', 'Keterangan'],
     ...rekapData().map(({ a, person }) => isSantri
-      ? [person.kelompok || 'Belum ditentukan', person.nama, person.kelas, a.kegiatan, a.kitab || '', dateLabel(a.tgl), a.jam, a.keterangan]
+      ? [person.kelompok || 'Belum ditentukan', a.nama || person.nama, a.kelas || person.kelas, a.kegiatan, a.kitab || '', dateLabel(a.tgl), a.jam, a.keterangan]
       : [person.jenis, person.kode, person.nama, dateLabel(a.tgl), a.jam, a.keterangan])
   ];
   const a = document.createElement('a');
@@ -472,7 +472,7 @@ PAGES.scan = () => `<div class="card">
   <h3 style="margin-top:18px">Input manual / konfirmasi hasil scan</h3><div id="entryForm"></div></div>`;
 AFTER.scan = () => drawEntryForm();
 function setScanMode(mode) {
-  stopScan(); scanMode = mode; pendingScan = null; entryPersonId = ''; go('scan');
+  stopScan(); scanMode = mode; pendingScan = null; entryPersonId = ''; entryStudentName = ''; entryStudentClass = ''; go('scan');
 }
 function drawEntryForm() {
   const isSantri = scanMode === 's';
@@ -481,11 +481,16 @@ function drawEntryForm() {
   const at = pendingScan ? pendingScan.time : new Date();
   const peopleOptions = people.map(person => `<option value="${person.id}" ${selectedId === person.id ? 'selected' : ''}>${esc(person.nama)}</option>`).join('');
   const selectedStudent = isSantri ? db.santri.find(person => person.id === selectedId) : null;
+  const studentName = pendingScan && selectedStudent ? selectedStudent.nama : (entryStudentName || (selectedStudent ? selectedStudent.nama : ''));
+  const studentClass = pendingScan && selectedStudent ? selectedStudent.kelas : (entryStudentClass || (selectedStudent ? selectedStudent.kelas : ''));
   const activityField = isSantri ? `<label>Jenis kegiatan<select id="entryActivity" required><option value="">Pilih kegiatan</option>${activityOptions(false)}</select></label>
     <label>Nama kitab kuning<input id="entryKitab" list="kitabOptions" placeholder="Tulis nama kitab (opsional)"><datalist id="kitabOptions">${kitabOptions()}</datalist></label>` : '';
+  const personField = isSantri
+    ? `<label>Nama santri<input id="entryStudentName" list="studentOptions" value="${esc(studentName)}" placeholder="Ketik nama santri" oninput="updateEntryStudent()" ${pendingScan ? 'readonly' : ''}><datalist id="studentOptions">${db.santri.map(person => `<option value="${esc(person.nama)}"></option>`).join('')}</datalist></label>`
+    : `<label>Nama ustadz/ustadzah<select id="entryPerson" ${pendingScan ? 'disabled' : ''} onchange="entryPersonId=this.value;updateEntryClass()"><option value="">Pilih nama</option>${peopleOptions}</select></label>`;
   $('#entryForm').innerHTML = `<div class="attendance-form">
-    <label>Nama ${isSantri ? 'santri' : 'ustadz/ustadzah'}<select id="entryPerson" ${pendingScan ? 'disabled' : ''} onchange="entryPersonId=this.value;updateEntryClass()"><option value="">Pilih nama</option>${peopleOptions}</select></label>
-    ${isSantri ? `<label>Kelas<input id="entryClass" value="${selectedStudent ? esc(selectedStudent.kelas) : ''}" readonly></label>` : `<label>Kode QR<input id="entryCode" value="${selectedId ? esc((db.ustadz.find(person => person.id === selectedId) || {}).kode || '') : ''}" readonly></label>`}
+    ${personField}
+    ${isSantri ? `<label>Kelas<input id="entryClass" value="${esc(studentClass)}" placeholder="Ketik kelas santri" oninput="entryStudentClass=this.value"></label>` : `<label>Kode QR<input id="entryCode" value="${selectedId ? esc((db.ustadz.find(person => person.id === selectedId) || {}).kode || '') : ''}" readonly></label>`}
     ${activityField}
     <label>Tanggal<input id="entryDate" value="${localDate(at)}" readonly></label>
     <label>Waktu<input id="entryTime" value="${localTime(at)}" readonly></label>
@@ -507,13 +512,23 @@ function updateEntryClass() {
     codeInput.value = staff ? staff.kode : '';
   }
 }
+function updateEntryStudent() {
+  entryStudentName = $('#entryStudentName').value.trim();
+  const normalize = value => value.trim().toLocaleLowerCase();
+  const selected = db.santri.find(person => normalize(person.nama) === normalize(entryStudentName));
+  entryPersonId = selected ? String(selected.id) : '';
+  if (selected) {
+    entryStudentClass = selected.kelas;
+    $('#entryClass').value = selected.kelas;
+  }
+}
 function clearAttendanceForm() {
-  entryPersonId = '';
+  entryPersonId = ''; entryStudentName = ''; entryStudentClass = '';
   drawEntryForm();
 }
 function cancelPendingScan() {
   pendingScan = null;
-  entryPersonId = '';
+  entryPersonId = ''; entryStudentName = ''; entryStudentClass = '';
   drawEntryForm();
 }
 function startScan() {
@@ -526,16 +541,38 @@ function doScan(code) {
   code = String(code).trim();
   if (!code || pendingScan || code === lastScan) return;
   lastScan = code; setTimeout(() => lastScan = '', 3000);
-  const person = scanMode === 's' ? db.santri.find(x => x.nis === code) : db.ustadz.find(x => x.kode && x.kode.toUpperCase() === code.toUpperCase());
-  if (!person) return toast('QR ' + code + ' tidak ditemukan pada mode ini', 'err');
-  pendingScan = { t: scanMode, personId: person.id, time: new Date() };
+  const normalizedCode = code.toUpperCase();
+  const student = db.santri.find(person => String(person.nis).trim().toUpperCase() === normalizedCode);
+  const staff = db.ustadz.find(person => person.kode && person.kode.trim().toUpperCase() === normalizedCode);
+  const detectedMode = student ? 's' : (staff ? 'u' : '');
+  const person = student || staff;
+  if (!person) return toast('QR ' + code + ' tidak ditemukan pada data santri atau ustadz/ustadzah', 'err');
+  const modeChanged = detectedMode !== scanMode;
+  scanMode = detectedMode;
+  pendingScan = { t: detectedMode, personId: person.id, time: new Date() };
   entryPersonId = String(person.id);
-  stopScan(); drawEntryForm();
+  if (detectedMode === 's') {
+    entryStudentName = person.nama;
+    entryStudentClass = person.kelas;
+  }
+  stopScan();
+  if (modeChanged) go('scan');
+  else drawEntryForm();
 }
 function submitAttendance() {
   const isSantri = scanMode === 's';
-  const personId = pendingScan ? pendingScan.personId : Number($('#entryPerson').value);
-  const person = isSantri ? db.santri.find(x => x.id === personId) : db.ustadz.find(x => x.id === personId);
+  let personId, person, studentClass = '';
+  if (isSantri) {
+    const typedName = $('#entryStudentName').value.trim();
+    person = db.santri.find(item => item.nama.trim().toLocaleLowerCase() === typedName.toLocaleLowerCase());
+    if (!person) return toast('Nama santri tidak ditemukan. Pilih nama yang terdaftar.', 'err');
+    if (pendingScan && pendingScan.personId !== person.id) return toast('Nama santri tidak sesuai dengan QR yang dipindai', 'err');
+    personId = person.id;
+    studentClass = $('#entryClass').value.trim() || person.kelas;
+  } else {
+    personId = pendingScan ? pendingScan.personId : Number($('#entryPerson').value);
+    person = db.ustadz.find(x => x.id === personId);
+  }
   if (!person) return toast('Pilih nama terlebih dahulu', 'err');
   if (pendingScan && pendingScan.t !== scanMode) return toast('Mode kehadiran tidak sesuai dengan QR', 'err');
   const kegiatan = isSantri ? $('#entryActivity').value : '';
@@ -545,6 +582,7 @@ function submitAttendance() {
     id: Math.max(0, ...db.kehadiran.map(item => Number(item.id) || 0)) + 1,
     t: scanMode,
     personId,
+    ...(isSantri ? { nama: person.nama, kelas: studentClass } : {}),
     kegiatan,
     kitab: isSantri ? $('#entryKitab').value.trim() : '',
     tgl: localDate(at),
@@ -555,7 +593,7 @@ function submitAttendance() {
   save();
   toast('Kehadiran ' + person.nama + ' berhasil disimpan');
   pendingScan = null;
-  entryPersonId = '';
+  entryPersonId = ''; entryStudentName = ''; entryStudentClass = '';
   go('scan');
 }
 

@@ -152,6 +152,7 @@ let santriKelompok = 'Banin', rekapKelompok = 'Banin', attendanceGroup = 'Banin'
 let kartuJenis = 's';
 let scanMode = 's', pendingScan = null, entryPersonId = '', entryStudentName = '', entryStudentClass = '';
 let pageRevealObserver = null, pageRevealMutationObserver = null;
+let cardQrObserver = null;
 const pageRevealTargets = new Set();
 
 function createRoster() {
@@ -274,6 +275,7 @@ function start(u) {
 function go(p) {
   const item = MENU.find(m => m[0] === p);
   if (!item || !item[3].includes(me.role)) return toast('Anda tidak memiliki akses ke menu ini', 'err');
+  if (cardQrObserver) { cardQrObserver.disconnect(); cardQrObserver = null; }
   stopScan(); page = p; $('#side').classList.remove('open');
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   $('#title').textContent = item[2];
@@ -602,23 +604,48 @@ function kartu(x, type) {
   const isSantri = type === 's', code = isSantri ? x.nis : x.kode, key = `${type}-${x.id}`;
   const extra = isSantri ? `Kelas ${esc(x.kelas)} · ${esc(x.asal)}` : `${esc(x.jenis)} · Kode ${esc(code)}`;
   const footer = isSantri ? `NIS ${esc(code)} · KARTU SANTRI` : `KODE ${esc(code)} · KARTU ${esc(x.jenis.toUpperCase())}`;
-  return `<div><div class="idc" id="c-${key}"><div class="hd"><span class="logo">${db.settings.logo ? `<img src="${db.settings.logo}">` : '🕌'}</span><span class="brand-card-title"><small lang="ar" dir="rtl">${PONDOK_ARABIC_NAME}</small>${esc(db.settings.nama)}</span></div>${av(x)}<h4>${esc(x.nama)}</h4><p>${extra}</p><div class="qr" id="q-${key}"></div><div class="ft">${footer}</div></div>
+  return `<div><div class="idc" id="c-${key}"><div class="hd"><span class="logo">${db.settings.logo ? `<img src="${db.settings.logo}">` : '🕌'}</span><span class="brand-card-title"><small lang="ar" dir="rtl">${PONDOK_ARABIC_NAME}</small>${esc(db.settings.nama)}</span></div>${av(x)}<h4>${esc(x.nama)}</h4><p>${extra}</p><div class="qr" id="q-${key}" data-qr-text="${esc(code)}"></div><div class="ft">${footer}</div></div>
   <button class="btn gold sm noprint" style="margin-top:6px" onclick="dlCard('c-${key}','kartu-${code}')">⬇ Unduh PNG</button></div>`;
 }
 PAGES.kartu = () => `<div class="card"><div class="bar noprint" style="margin-bottom:14px"><span class="seg">
   <button class="${kartuJenis === 's' ? 'on' : ''}" style="${kartuJenis === 's' ? 'background:var(--g)' : ''}" aria-pressed="${kartuJenis === 's'}" onclick="kartuJenis='s';go('kartu')">Kartu ID Santri</button>
   <button class="${kartuJenis === 'u' ? 'on' : ''}" style="${kartuJenis === 'u' ? 'background:var(--g)' : ''}" aria-pressed="${kartuJenis === 'u'}" onclick="kartuJenis='u';go('kartu')">Ustadz &amp; Ustadzah</button>
-  </span><button class="btn" onclick="print()">🖨 Cetak Semua</button></div>
+  </span><button class="btn" onclick="printCards()">🖨 Cetak Semua</button></div>
   <h3>${kartuJenis === 's' ? 'Kartu ID Santri' : 'Kartu ID Ustadz/Ustadzah'}</h3>
   <div class="cards">${(kartuJenis === 's' ? mySantri().map(x => kartu(x, 's')) : db.ustadz.map(x => kartu(x, 'u'))).join('')}</div></div>`;
 AFTER.kartu = () => {
-  if (kartuJenis === 's') {
-    mySantri().forEach(x => new QRCode($('#q-s-' + x.id), { text: x.nis, width: 90, height: 90 }));
+  if (cardQrObserver) cardQrObserver.disconnect();
+  const targets = document.querySelectorAll('#view .idc .qr');
+  if (window.matchMedia('(max-width: 800px)').matches && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        renderCardQr(entry.target);
+        observer.unobserve(entry.target);
+      });
+    }, { rootMargin: '180px 0px' });
+    cardQrObserver = observer;
+    targets.forEach(target => cardQrObserver.observe(target));
   } else {
-    db.ustadz.forEach(x => new QRCode($('#q-u-' + x.id), { text: x.kode, width: 90, height: 90 }));
+    targets.forEach(renderCardQr);
   }
 };
-function dlCard(id, filename) { html2canvas($('#' + id), { scale: 3, useCORS: true }).then(c => { const a = document.createElement('a'); a.href = c.toDataURL(); a.download = filename + '.png'; a.click(); }); }
+function renderCardQr(target) {
+  if (target.dataset.qrRendered === 'true') return;
+  new QRCode(target, { text: target.dataset.qrText, width: 90, height: 90 });
+  target.dataset.qrRendered = 'true';
+}
+function renderAllCardQrs() {
+  if (cardQrObserver) cardQrObserver.disconnect();
+  cardQrObserver = null;
+  document.querySelectorAll('#view .idc .qr').forEach(renderCardQr);
+}
+function printCards() { renderAllCardQrs(); print(); }
+function dlCard(id, filename) {
+  const card = $('#' + id), qr = card.querySelector('.qr');
+  if (qr) renderCardQr(qr);
+  html2canvas(card, { scale: 3, useCORS: true }).then(c => { const a = document.createElement('a'); a.href = c.toDataURL(); a.download = filename + '.png'; a.click(); });
+}
 
 // -- Profil & pengaturan
 PAGES.profil = () => `<div class="card"><h3>Ganti Password</h3><div class="bar"><input id="pl" type="password" placeholder="Password lama"><input id="pb" type="password" placeholder="Password baru (min. 6)"><button class="btn" onclick="chPw()">Simpan</button></div></div>

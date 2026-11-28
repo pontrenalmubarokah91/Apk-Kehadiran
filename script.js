@@ -155,7 +155,7 @@ if (Array.isArray(db.absen) && db.absen.length) {
 }
 if (!Array.isArray(db.absen)) { db.absen = []; dbUpdated = true; }
 if (dbUpdated) save();
-let me = null, page = 'dashboard', chart = null, scanner = null, tab = 's', lastScan = '', clockTimer = null;
+let me = null, page = 'dashboard', chart = null, scanner = null, scannerGeneration = 0, scanAudioContext = null, tab = 's', lastScan = '', clockTimer = null;
 let santriKelompok = 'Banin', rekapKelompok = 'Banin', attendanceGroup = 'Banin', staffKelompok = 'Ustadz';
 let kartuJenis = 's';
 let scanMode = 's', pendingScan = null, entryPersonId = '', entryStudentName = '', entryStudentClass = '';
@@ -200,7 +200,40 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 /* ===== UI UMUM ===== */
 function toast(msg, cls = '') { const d = document.createElement('div'); d.className = cls; d.textContent = msg; $('#toast').append(d); setTimeout(() => d.remove(), 3000); }
-function beep() { try { const c = new AudioContext(), o = c.createOscillator(); o.frequency.value = 880; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, 180); } catch (e) { } }
+function prepareScanAudio() {
+  try {
+    if (typeof AudioContext === 'undefined') return;
+    if (!scanAudioContext) scanAudioContext = new AudioContext();
+    if (scanAudioContext.state === 'suspended') scanAudioContext.resume().catch(error => console.error('Audio pemindai tidak dapat diaktifkan:', error));
+  } catch (error) {
+    console.error('Audio pemindai tidak dapat disiapkan:', error);
+  }
+}
+function beep() {
+  if (!scanAudioContext) {
+    if (typeof AudioContext === 'undefined') {
+      console.error('Browser tidak mendukung AudioContext untuk bunyi pemindai.');
+      return toast('Browser tidak mendukung bunyi konfirmasi QR', 'err');
+    }
+    try { scanAudioContext = new AudioContext(); }
+    catch (error) {
+      console.error('Audio konfirmasi QR tidak dapat dibuat:', error);
+      return toast('Bunyi konfirmasi QR tidak dapat diputar', 'err');
+    }
+  }
+  const play = () => {
+    const oscillator = scanAudioContext.createOscillator();
+    oscillator.frequency.value = 880;
+    oscillator.connect(scanAudioContext.destination);
+    oscillator.start();
+    setTimeout(() => { oscillator.stop(); oscillator.disconnect(); }, 180);
+  };
+  if (scanAudioContext.state === 'running') play();
+  else scanAudioContext.resume().then(play).catch(error => {
+    console.error('Bunyi konfirmasi QR tidak dapat diputar:', error);
+    toast('Bunyi konfirmasi QR tidak dapat diputar', 'err');
+  });
+}
 function modal(html) { $('#mbox').innerHTML = html; $('#modal').hidden = false; }
 const closeM = () => $('#modal').hidden = true;
 function brandUI() {
@@ -345,13 +378,66 @@ function absRows() {
   const q = ($('#aq').value || '').toLowerCase(), tgl = $('#ad').value;
   return db.kehadiran.filter(a => a.t === tab && a.tgl === tgl).map(a => ({ a, person: getAttendancePerson(a) }))
     .filter(x => x.person && (tab !== 'u' || x.person.jenis === staffKelompok) && (tab !== 's' || (x.person.kelompok || 'Belum ditentukan') === attendanceGroup))
-    .filter(x => ((x.a.nama || x.person.nama) + ' ' + x.a.kegiatan + ' ' + x.a.kitab).toLowerCase().includes(q));
+    .filter(x => ((x.a.nama || x.person.nama) + ' ' + (x.a.kegiatan || '') + ' ' + (x.a.kitab || '')).toLowerCase().includes(q));
 }
 function drawAbs() {
   const rows = absRows();
   const headers = tab === 's' ? '<th>Kelompok</th><th>Nama</th><th>Kelas</th><th>Kegiatan</th><th>Kitab kuning</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>' : '<th>Jenis</th><th>Kode QR</th><th>Nama</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>';
-  $('#abs').innerHTML = rows.length ? `<table><tr>${headers}</tr>${rows.map(({ a, person }) =>
-    `<tr>${tab === 's' ? `<td>${esc(person.kelompok || '')}</td><td>${esc(a.nama || person.nama)}</td><td>${esc(a.kelas || person.kelas)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>`}</tr>`).join('')}</table>` : '<p class="muted">Belum ada catatan kehadiran untuk tanggal ini.</p>';
+  const actionsHeader = '<th class="noprint">Aksi</th>';
+  $('#abs').innerHTML = rows.length ? `<table><tr>${headers}${actionsHeader}</tr>${rows.map(({ a, person }) =>
+    `<tr>${tab === 's' ? `<td>${esc(person.kelompok || '')}</td><td>${esc(a.nama || person.nama)}</td><td>${esc(a.kelas || person.kelas)}</td><td>${esc(a.kegiatan || '')}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam || '')}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam || '')}</td><td>${esc(a.keterangan)}</td>`}<td class="noprint attendance-row-actions"><button class="btn sm" onclick="editAttendance(${Number(a.id)})">Ubah</button> <button class="btn red sm" onclick="deleteAttendance(${Number(a.id)})">Hapus</button></td></tr>`).join('')}</table>` : '<p class="muted">Belum ada catatan kehadiran untuk tanggal ini.</p>';
+}
+function editAttendance(id) {
+  if (!admin()) return toast('Anda tidak memiliki akses untuk mengubah data kehadiran', 'err');
+  const record = db.kehadiran.find(item => Number(item.id) === Number(id));
+  if (!record) return toast('Catatan kehadiran tidak ditemukan', 'err');
+  const isStudent = record.t === 's', people = isStudent ? db.santri : db.ustadz;
+  const personOptions = people.map(person => `<option value="${person.id}" ${Number(person.id) === Number(record.personId) ? 'selected' : ''}>${esc(person.nama)}</option>`).join('');
+  const activityNames = [...new Set([...ACTIVITIES.map(activity => activity.nama), ...db.kehadiran.map(item => item.kegiatan).filter(Boolean)])];
+  const activityOptionsHtml = activityNames.map(name => `<option value="${esc(name)}" ${name === record.kegiatan ? 'selected' : ''}>${esc(name)}</option>`).join('');
+  const statusOptions = [...new Set([...ST, record.keterangan].filter(Boolean))];
+  modal(`<h3>Ubah catatan kehadiran</h3>
+    <label>${isStudent ? 'Nama santri' : 'Nama ustadz/ustadzah'}<select id="editAttendancePerson" required>${personOptions}</select></label>
+    ${isStudent ? `<label>Kelas<input id="editAttendanceClass" value="${esc(record.kelas || (getAttendancePerson(record) || {}).kelas || '')}"></label>
+    <label>Jenis kegiatan<select id="editAttendanceActivity" required><option value="">Pilih kegiatan</option>${activityOptionsHtml}</select></label>
+    <label>Nama kitab kuning<input id="editAttendanceKitab" value="${esc(record.kitab || '')}"></label>` : ''}
+    <label>Tanggal<input id="editAttendanceDate" type="date" value="${esc(record.tgl)}" required></label>
+    <label>Waktu<input id="editAttendanceTime" type="time" step="1" value="${esc(record.jam || '00:00:00')}" required></label>
+    <label>Keterangan<select id="editAttendanceStatus" required>${statusOptions.map(status => `<option ${status === record.keterangan ? 'selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
+    <div class="bar"><button class="btn" onclick="saveAttendanceEdit(${Number(record.id)})">Simpan</button><button class="btn red" onclick="closeM()">Batal</button></div>`);
+}
+function saveAttendanceEdit(id) {
+  if (!admin()) return toast('Anda tidak memiliki akses untuk mengubah data kehadiran', 'err');
+  const record = db.kehadiran.find(item => Number(item.id) === Number(id));
+  if (!record) return toast('Catatan kehadiran tidak ditemukan', 'err');
+  const isStudent = record.t === 's';
+  const personId = Number($('#editAttendancePerson').value);
+  const person = (isStudent ? db.santri : db.ustadz).find(item => item.id === personId);
+  if (!person) return toast('Pilih nama yang terdaftar', 'err');
+  const date = $('#editAttendanceDate').value, time = $('#editAttendanceTime').value;
+  if (!date || !time) return toast('Tanggal dan waktu wajib diisi', 'err');
+  if (isStudent && !$('#editAttendanceActivity').value) return toast('Pilih jenis kegiatan terlebih dahulu', 'err');
+  record.personId = personId;
+  record.tgl = date;
+  record.jam = time.length === 5 ? time + ':00' : time;
+  record.keterangan = $('#editAttendanceStatus').value;
+  if (isStudent) {
+    record.nama = person.nama;
+    record.kelas = $('#editAttendanceClass').value.trim() || person.kelas;
+    record.kegiatan = $('#editAttendanceActivity').value;
+    record.kitab = $('#editAttendanceKitab').value.trim();
+  }
+  save(); closeM(); drawAbs(); toast('Catatan kehadiran berhasil diubah');
+}
+function deleteAttendance(id) {
+  if (!admin()) return toast('Anda tidak memiliki akses untuk menghapus data kehadiran', 'err');
+  const index = db.kehadiran.findIndex(item => Number(item.id) === Number(id));
+  if (index < 0) return toast('Catatan kehadiran tidak ditemukan', 'err');
+  const person = getAttendancePerson(db.kehadiran[index]);
+  const name = person ? person.nama : 'peserta';
+  if (!confirm(`Hapus catatan kehadiran ${name} pada ${dateLabel(db.kehadiran[index].tgl)}?`)) return;
+  db.kehadiran.splice(index, 1);
+  save(); drawAbs(); toast('Catatan kehadiran berhasil dihapus');
 }
 
 // -- Rekap
@@ -474,14 +560,19 @@ function readImg(inp, cb, max) { // perkecil gambar agar hemat penyimpanan
 }
 
 // -- Scan QR and attendance entry
-PAGES.scan = () => `<div class="card">
-  <div class="seg noprint"><button class="${scanMode === 's' ? 'on' : ''}" style="${scanMode === 's' ? 'background:var(--g)' : ''}" onclick="setScanMode('s')">Kehadiran Santri</button><button class="${scanMode === 'u' ? 'on' : ''}" style="${scanMode === 'u' ? 'background:var(--g)' : ''}" onclick="setScanMode('u')">Kehadiran Ustadz/Ustadzah</button></div>
+PAGES.scan = () => {
+  const staffScanAllowed = admin();
+  if (!staffScanAllowed) scanMode = 's';
+  return `<div class="card">
+  <div class="seg noprint"><button class="${scanMode === 's' ? 'on' : ''}" style="${scanMode === 's' ? 'background:var(--g)' : ''}" onclick="setScanMode('s')">Kehadiran Santri</button>${staffScanAllowed ? `<button class="${scanMode === 'u' ? 'on' : ''}" style="${scanMode === 'u' ? 'background:var(--g)' : ''}" onclick="setScanMode('u')">Kehadiran Ustadz/Ustadzah</button>` : ''}</div>
   <h3 style="margin-top:14px">Scan QR ${scanMode === 's' ? 'Santri' : 'Ustadz/Ustadzah'}</h3>
-  <div class="bar noprint"><button class="btn" onclick="startScan()" ${pendingScan ? 'disabled' : ''}>▶ Aktifkan Kamera</button><button class="btn red" onclick="stopScan()">■ Stop</button></div>
+  <p class="muted noprint">Pemindai aktif otomatis. Arahkan kamera ke QR untuk membaca data.</p>
   <div id="reader" style="margin-top:12px"></div><div id="scanNotice" aria-live="polite"></div>
   <h3 style="margin-top:18px">Input manual / konfirmasi hasil scan</h3><div id="entryForm"></div></div>`;
-AFTER.scan = () => drawEntryForm();
+};
+AFTER.scan = () => { drawEntryForm(); if (!pendingScan) startScan(); };
 function setScanMode(mode) {
+  if (mode === 'u' && !admin()) return toast('Akun Ustadz hanya dapat memindai QR santri', 'err');
   stopScan(); scanMode = mode; pendingScan = null; entryPersonId = ''; entryStudentName = ''; entryStudentClass = ''; go('scan');
 }
 function drawEntryForm() {
@@ -540,13 +631,33 @@ function cancelPendingScan() {
   pendingScan = null;
   entryPersonId = ''; entryStudentName = ''; entryStudentClass = '';
   drawEntryForm();
+  startScan();
 }
 function startScan() {
   if (pendingScan) return toast('Kirim atau batalkan hasil scan terlebih dahulu', 'err');
-  stopScan(); scanner = new Html5Qrcode('reader');
-  scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => doScan(t), () => { }).catch(() => toast('Kamera tidak dapat diakses. Gunakan input manual.', 'err'));
+  if (scanner) return;
+  prepareScanAudio();
+  const activeScanner = new Html5Qrcode('reader');
+  const generation = ++scannerGeneration;
+  scanner = activeScanner;
+  activeScanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => doScan(t), () => { }).then(() => {
+    if (scanner !== activeScanner || generation !== scannerGeneration) {
+      return activeScanner.stop().catch(error => console.warn('Pemindai QR tidak dapat dihentikan:', error));
+    }
+  }).catch(error => {
+    if (scanner !== activeScanner || generation !== scannerGeneration) return;
+    scanner = null;
+    console.error('Kamera pemindai QR tidak dapat diakses:', error);
+    toast('Kamera tidak dapat diakses. Periksa izin kamera atau gunakan input manual.', 'err');
+  });
 }
-function stopScan() { if (scanner) { scanner.stop().catch(() => { }); scanner = null; } }
+function stopScan() {
+  const activeScanner = scanner;
+  scanner = null;
+  scannerGeneration++;
+  if (!activeScanner) return;
+  activeScanner.stop().catch(error => console.warn('Pemindai QR tidak dapat dihentikan:', error));
+}
 function doScan(code) {
   code = String(code).trim();
   if (!code || pendingScan || code === lastScan) return;
@@ -557,6 +668,8 @@ function doScan(code) {
   const detectedMode = student ? 's' : (staff ? 'u' : '');
   const person = student || staff;
   if (!person) return toast('QR ' + code + ' tidak ditemukan pada data santri atau ustadz/ustadzah', 'err');
+  if (detectedMode === 'u' && !admin()) return toast('Akun Ustadz hanya dapat memindai QR santri', 'err');
+  beep();
   const modeChanged = detectedMode !== scanMode;
   scanMode = detectedMode;
   pendingScan = { t: detectedMode, personId: person.id, time: new Date() };

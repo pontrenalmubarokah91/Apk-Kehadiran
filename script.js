@@ -312,14 +312,11 @@ function setupLoginScrollReveal() {
       !('IntersectionObserver' in window)) return;
 
   const targets = document.querySelectorAll(
-    '#login .login-brand, #login .welcome, #login .role-field, #login .login-content > label, #login .login-submit'
+    '#login .brand-lockup, #login .brand-copy, #login .brand-foot, #login .welcome, #login .role-field, #login .login-content > label, #login .login-submit'
   );
-  const observer = new IntersectionObserver((entries, currentObserver) => {
+  const observer = new IntersectionObserver(entries => {
     entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        currentObserver.unobserve(entry.target);
-      }
+      entry.target.classList.toggle('is-visible', entry.isIntersecting);
     });
   }, { threshold: 0.08, rootMargin: '0px 0px -32px 0px' });
 

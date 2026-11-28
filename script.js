@@ -1,12 +1,82 @@
 /* ===== DATA & PENYIMPANAN (localStorage) ===== */
 const $ = s => document.querySelector(s);
-const KEY = 'absensiSantri_v1', ST = ['Hadir', 'Izin', 'Sakit', 'Alpa'];
+const KEY = 'absensiSantri_v1', ST = ['Hadir', 'Alfa', 'Izin', 'Sakit', 'Pulang'];
 const PONDOK_NAME = 'Pondok Pesantren Al-Mubarokah';
 const PONDOK_ARABIC_NAME = 'معهد الإسلامية المباركة';
 const PONDOK_LOGO = 'galeri/logo%20pondok.png';
-const COL = { Hadir: '#0b6e4f', Izin: '#2f7fd1', Sakit: '#ef8a2b', Alpa: '#d64545' };
-const today = () => new Date().toISOString().slice(0, 10);
-const ym = d => d.toISOString().slice(0, 7);
+const COL = { Hadir: '#0b6e4f', Alfa: '#d64545', Izin: '#2f7fd1', Sakit: '#ef8a2b', Pulang: '#8a54c7' };
+const CLASS_ROMAN = { '1 Wustho': 'I Wustho', '2 Wustho': 'II Wustho', '3 Wustho': 'III Wustho' };
+const ACTIVITIES = [
+  { kategori: 'Harian', nama: 'Sholat Shubuh' },
+  { kategori: 'Harian', nama: 'Ngaji Shubuh' },
+  { kategori: 'Harian', nama: 'Pembiasaan Pagi MTs/MA' },
+  { kategori: 'Harian', nama: 'Sholat Dzuhur' },
+  { kategori: 'Harian', nama: 'Sholat Ashar' },
+  { kategori: 'Harian', nama: 'Ngaji Kitab Kuning' },
+  { kategori: 'Harian', nama: 'Sholat Maghrib' },
+  { kategori: 'Harian', nama: "Tahsin Al-Qur'an" },
+  { kategori: 'Harian', nama: 'Sholat Isya' },
+  { kategori: 'Harian', nama: 'Ngaji Bimbingan' },
+  { kategori: 'Mingguan', nama: "Baca Sholawat Nariyah (Ba'da Maghrib)" },
+  { kategori: 'Mingguan', nama: 'Manakiban' },
+  { kategori: 'Mingguan', nama: 'Muhadhoroh (Kegiatan)' },
+  { kategori: 'Mingguan', nama: 'Muhadhoroh (Kegiatan Mingguan)' },
+  { kategori: 'Mingguan', nama: 'Marhabanan' },
+  { kategori: 'Mingguan', nama: 'Olahraga' }
+];
+const ROSTER = [
+  { kelompok: 'Banin', kelas: 'I Wustho', nama: 'Muhammad Fajri' },
+  { kelompok: 'Banin', kelas: 'I Wustho', nama: 'Kyanu Putra Lananggi' },
+  { kelompok: 'Banin', kelas: 'I Wustho', nama: 'Ahmad Afip Al-Ghifari' },
+  { kelompok: 'Banin', kelas: 'I Wustho', nama: 'Riko Irfana' },
+  { kelompok: 'Banin', kelas: 'I Wustho', nama: 'Muhammad Hamzah Nurramadhani' },
+  { kelompok: 'Banin', kelas: 'II Wustho', nama: 'Naufal Hafidzt Abdilah' },
+  { kelompok: 'Banin', kelas: 'II Wustho', nama: 'Yana Sudana' },
+  { kelompok: 'Banin', kelas: 'II Wustho', nama: 'Ibrohim Irsyad Ahmad' },
+  { kelompok: 'Banin', kelas: 'II Wustho', nama: 'Kenzie Haikal azizie' },
+  { kelompok: 'Banin', kelas: 'III Wustho', nama: 'Khalief Affilah Azka' },
+  { kelompok: 'Banin', kelas: 'III Wustho', nama: 'Jeniansyah Nur Baitillah' },
+  { kelompok: 'Banin', kelas: 'III Wustho', nama: 'Muhammad Ferdinand Ramadhan' },
+  { kelompok: 'Banin', kelas: 'III Wustho', nama: 'Muhammad Palah' },
+  { kelompok: 'Banin', kelas: 'III Wustho', nama: 'Khoirul Fahmi' },
+  { kelompok: 'Banin', kelas: 'III Wustho', nama: 'Raihan Daiyahulhaq' },
+  { kelompok: 'Banin', kelas: 'Ulya', nama: 'Aditya' },
+  { kelompok: 'Banin', kelas: 'Ulya', nama: 'Muhammad Haikal Al-Ghifari' },
+  { kelompok: 'Banin', kelas: 'Ulya', nama: 'Putra Anggi Effendy' },
+  { kelompok: 'Banin', kelas: 'Ulya', nama: 'Muhammad Ajril Maulana' },
+  { kelompok: 'Banin', kelas: 'Ulya', nama: 'Farel Dian Hatera' },
+  { kelompok: 'Banin', kelas: 'Ulya', nama: 'Muhammad Rizal Muntqoba' },
+  { kelompok: 'Banat', kelas: 'II Wustho', nama: 'Meisya Dwi Maharani' },
+  { kelompok: 'Banat', kelas: 'II Wustho', nama: 'Titi Aisah' },
+  { kelompok: 'Banat', kelas: 'II Wustho', nama: 'Maudy Ayunda Mastoni' },
+  { kelompok: 'Banat', kelas: 'II Wustho', nama: 'Amanda Mutiara Putri' },
+  { kelompok: 'Banat', kelas: 'II Wustho', nama: 'Silma Wati' },
+  { kelompok: 'Banat', kelas: 'II Wustho', nama: 'Nazwa Rohmatul Aulia' },
+  { kelompok: 'Banat', kelas: 'III Wustho', nama: 'Siti Ika Ismatul Laila' },
+  { kelompok: 'Banat', kelas: 'III Wustho', nama: 'Cinta Cantika Yusman' },
+  { kelompok: 'Banat', kelas: 'III Wustho', nama: 'Nabiila Avieera Azzahra' },
+  { kelompok: 'Banat', kelas: 'III Wustho', nama: 'Sintia Indah Dewi' },
+  { kelompok: 'Banat', kelas: 'III Wustho', nama: 'Putri Intan' },
+  { kelompok: 'Banat', kelas: 'III Wustho', nama: 'Zahroh Husnul Latifa Ats-tsalisah' },
+  { kelompok: 'Banat', kelas: 'Ulya', nama: 'Syaerani Nur Zakroh' }
+];
+const STAFF_ROSTER = [
+  { jenis: 'Ustadz', nama: 'Ustadz Zaenal Abidin', kode: 'UST-001' },
+  { jenis: 'Ustadz', nama: 'Ustadz Rizal Rizki Zulfikar', kode: 'UST-002' },
+  { jenis: 'Ustadz', nama: 'Ustadz Zaky Husnil Awwali', kode: 'UST-003' },
+  { jenis: 'Ustadz', nama: 'Ustadz Zaenal Mutaqin', kode: 'UST-004' },
+  { jenis: 'Ustadzah', nama: 'Ustadzah Muzayyanatul Jamilah', kode: 'USTAH-001' },
+  { jenis: 'Ustadzah', nama: 'Ustadzah Miftahurrahmah', kode: 'USTAH-002' },
+  { jenis: 'Ustadzah', nama: 'Ustadzah Luluk Zahiro', kode: 'USTAH-003' },
+  { jenis: 'Ustadzah', nama: 'Ustadzah Nida Shofatun Nada', kode: 'USTAH-004' },
+  { jenis: 'Ustadzah', nama: 'Ustadzah Linda Sari', kode: 'USTAH-005' },
+  { jenis: 'Ustadzah', nama: 'Ustadzah Siti Inayatul Mufiidah', kode: 'USTAH-006' }
+];
+const localDate = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const localTime = date => [date.getHours(), date.getMinutes(), date.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+const today = () => localDate(new Date());
+const dateLabel = value => new Date(value + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 let db = JSON.parse(localStorage.getItem(KEY) || 'null') || seed();
 const save = () => localStorage.setItem(KEY, JSON.stringify(db));
 let dbUpdated = false;
@@ -16,6 +86,36 @@ if (db.settings.nama === 'Pondok Pesantren Al-Hidayah') {
   dbUpdated = true;
 }
 if (!db.settings.logo) { db.settings.logo = PONDOK_LOGO; dbUpdated = true; }
+const legacyNames = ['Ahmad Fauzi', 'Muhammad Rizki', 'Abdullah Hakim', 'Yusuf Ramadhan', 'Ibrahim Malik', 'Zainal Abidin', 'Hasan Basri', 'Umar Faruq', 'Salman Alfarisi', 'Ali Mustofa', 'Bilal Hidayat', 'Khalid Anwar'];
+const legacyStaffNames = ['Ust. Abdurrahman', 'Ust. Mahmud', 'Ust. Sulaiman', 'Ust. Idris'];
+const isLegacyRoster = db.santri.length === legacyNames.length && db.santri.every((s, i) => s.nama === legacyNames[i]);
+
+if (isLegacyRoster) {
+  db.santri = createRoster();
+  db.absen = [];
+  db.notes = {};
+  db.users.filter(u => u.role === 'wali' || u.role === 'santri').forEach(u => {
+    u.ref = 1;
+    u.nama = u.role === 'wali' ? 'Wali dari Muhammad Fajri' : 'Muhammad Fajri';
+  });
+  dbUpdated = true;
+} else {
+  db.santri.forEach(s => {
+    if (!s.kelompok) { s.kelompok = 'Belum ditentukan'; dbUpdated = true; }
+    if (CLASS_ROMAN[s.kelas]) { s.kelas = CLASS_ROMAN[s.kelas]; dbUpdated = true; }
+  });
+}
+const isLegacyStaff = db.ustadz.length === legacyStaffNames.length && db.ustadz.every((s, i) => s.nama === legacyStaffNames[i]);
+if (isLegacyStaff) {
+  db.ustadz = createStaffRoster();
+  db.absen = db.absen.filter(a => a.t !== 'u');
+  dbUpdated = true;
+} else {
+  db.ustadz.forEach((staff, i) => {
+    if (!staff.jenis) { staff.jenis = staff.nama.toLowerCase().startsWith('ustadzah') ? 'Ustadzah' : 'Ustadz'; dbUpdated = true; }
+    if (!staff.kode) { staff.kode = `STAF-${String(i + 1).padStart(3, '0')}`; dbUpdated = true; }
+  });
+}
 const waliAccount = db.users.find(u => u.role === 'wali' && u.u === 'wali');
 if (waliAccount) {
   waliAccount.u = 'wali santri';
@@ -26,41 +126,63 @@ if (!db.users.some(u => u.role === 'admin')) {
   db.users.unshift({ u: 'admin', p: 'admin123', role: 'admin', nama: 'Administrator Pondok' });
   dbUpdated = true;
 }
+if (!Array.isArray(db.kehadiran)) {
+  db.kehadiran = [];
+  dbUpdated = true;
+}
+if (Array.isArray(db.absen) && db.absen.length) {
+  let nextId = Math.max(0, ...db.kehadiran.map(x => Number(x.id) || 0)) + 1;
+  db.absen.forEach(a => db.kehadiran.push({
+    id: nextId++,
+    t: a.t,
+    personId: a.id,
+    tgl: a.tgl,
+    jam: a.jam || '00:00:00',
+    kegiatan: 'Absensi sebelumnya',
+    kitab: '',
+    keterangan: a.st === 'Alpa' ? 'Alfa' : a.st
+  }));
+  db.absen = [];
+  dbUpdated = true;
+}
+if (!Array.isArray(db.absen)) { db.absen = []; dbUpdated = true; }
 if (dbUpdated) save();
-let me = null, page = 'dashboard', chart = null, scanner = null, tab = 's', lastScan = '';
+let me = null, page = 'dashboard', chart = null, scanner = null, tab = 's', lastScan = '', clockTimer = null;
+let santriKelompok = 'Banin', rekapKelompok = 'Banin', attendanceGroup = 'Banin', staffKelompok = 'Ustadz';
+let kartuJenis = 's';
+let scanMode = 's', pendingScan = null, entryPersonId = '';
+let pageRevealObserver = null, pageRevealMutationObserver = null;
+const pageRevealTargets = new Set();
 
+function createRoster() {
+  return ROSTER.map((s, i) => ({
+    id: i + 1,
+    nis: String(new Date().getFullYear()) + String(i + 1).padStart(3, '0'),
+    nama: s.nama,
+    kelas: s.kelas,
+    kelompok: s.kelompok,
+    asal: '',
+    foto: ''
+  }));
+}
+function createStaffRoster() {
+  return STAFF_ROSTER.map((staff, i) => ({ id: i + 1, ...staff }));
+}
 function seed() { // data contoh
-  const nama = ['Ahmad Fauzi', 'Muhammad Rizki', 'Abdullah Hakim', 'Yusuf Ramadhan', 'Ibrahim Malik', 'Zainal Abidin', 'Hasan Basri', 'Umar Faruq', 'Salman Alfarisi', 'Ali Mustofa', 'Bilal Hidayat', 'Khalid Anwar'];
-  const asal = ['Bandung', 'Garut', 'Cirebon', 'Tasikmalaya', 'Jakarta', 'Bogor', 'Semarang', 'Medan', 'Makassar', 'Palembang', 'Banjarmasin', 'Surabaya'];
-  const santri = nama.map((n, i) => ({ id: i + 1, nis: '2024' + String(i + 1).padStart(3, '0'), nama: n, kelas: ['7A', '7B', '8A'][i % 3], asal: asal[i], foto: '' }));
-  const ustadz = ['Ust. Abdurrahman', 'Ust. Mahmud', 'Ust. Sulaiman', 'Ust. Idris'].map((n, i) => ({ id: i + 1, nama: n }));
-  let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647, absen = [];
-  const pick = () => ['Izin', 'Sakit', 'Alpa'][Math.floor(r() * 3)];
-  for (let d = 0; d < 120; d++) {
-    const dt = new Date(); dt.setDate(dt.getDate() - d); if (dt.getDay() === 5) continue; // Jumat libur
-    const tgl = dt.toISOString().slice(0, 10), k = d / 120;
-    santri.forEach(x => { // id%3: 0 menurun, 1 meningkat, 2 stabil
-      const p = x.id % 3 === 0 ? .6 + .3 * k : x.id % 3 === 1 ? .9 - .3 * k : .9;
-      absen.push({ t: 's', id: x.id, tgl, st: r() < p ? 'Hadir' : pick(), jam: '07:00' });
-    });
-    ustadz.forEach(x => absen.push({ t: 'u', id: x.id, tgl, st: r() < .95 ? 'Hadir' : pick(), jam: '07:00' }));
-  }
+  const santri = createRoster();
+  const ustadz = createStaffRoster();
   return {
     settings: { nama: PONDOK_NAME, logo: PONDOK_LOGO },
-    users: [{ u: 'admin', p: 'admin123', role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: 'ustadz123', role: 'ustadz', nama: 'Ustadz Pengasuh' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Ahmad Fauzi' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Ahmad Fauzi' }],
-    santri, ustadz, absen, notes: {}
+    users: [{ u: 'admin', p: 'admin123', role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: 'ustadz123', role: 'ustadz', nama: 'Ustadz/Ustadzah' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Muhammad Fajri' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Muhammad Fajri' }],
+    santri, ustadz, absen: [], kehadiran: [], notes: {}
   };
 }
 const admin = () => me.role === 'admin';
 const mySantri = () => me.role === 'wali' ? db.santri.filter(x => x.id === me.ref) : db.santri;
-const getA = (t, id, tgl) => db.absen.find(a => a.t === t && a.id === id && a.tgl === tgl);
-function setA(t, id, tgl, st) {
-  const jam = new Date().toTimeString().slice(0, 5), a = getA(t, id, tgl);
-  a ? (a.st = st, a.jam = jam) : db.absen.push({ t, id, tgl, st, jam }); save();
-}
-function cnt(t, id, m1, m2) { // hitung status dalam rentang bulan
-  const c = { Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0 };
-  db.absen.forEach(a => { if (a.t === t && a.id === id) { const m = a.tgl.slice(0, 7); if (m >= m1 && m <= m2) c[a.st]++; } });
+const getAttendancePerson = a => a.t === 's' ? db.santri.find(x => x.id === a.personId) : db.ustadz.find(x => x.id === a.personId);
+function cnt(t, id, m1, m2) {
+  const c = { Hadir: 0, Alfa: 0, Izin: 0, Sakit: 0, Pulang: 0 };
+  db.kehadiran.forEach(a => { if (a.t === t && a.personId === id) { const m = a.tgl.slice(0, 7); if (m >= m1 && m <= m2) c[a.keterangan]++; } });
   c.total = ST.reduce((n, k) => n + c[k], 0); c.pct = c.total ? Math.round(c.Hadir / c.total * 100) : 0; return c;
 }
 const months = (a, b) => { const o = []; let [y, m] = a.split('-').map(Number); while (`${y}-${String(m).padStart(2, '0')}` <= b) { o.push(`${y}-${String(m).padStart(2, '0')}`); if (++m > 12) { m = 1; y++; } } return o; };
@@ -94,14 +216,14 @@ function brandUI() {
   $('#sideName').textContent = db.settings.nama.trim().replace(/^Pondok Pesantren\s+/, 'Pondok Pesantren\n'); document.title = 'Absensi ' + db.settings.nama;
 }
 const MENU = [
-  ['dashboard', '🏠', 'Dashboard', ['admin']],
-  ['absensi', '📝', 'Data Kehadiran', ['admin']],
-  ['rekap', '📊', 'Rekap Kehadiran', ['admin', 'ustadz', 'wali']],
-  ['analisis', '📈', 'Analisis Perkembangan', ['admin']],
-  ['santri', '👥', 'Data Santri', ['admin']],
-  ['scan', '📷', 'Scan Barcode', ['admin', 'ustadz']],
-  ['kartu', '🪪', 'Kartu ID Santri', ['admin']],
-  ['profil', '⚙️', 'Profil & Pengaturan', ['admin']]
+  ['dashboard', 'galeri/Dashboard.png', 'Dashboard', ['admin']],
+  ['absensi', 'galeri/data%20kehadiran.jpg', 'Data Kehadiran', ['admin']],
+  ['rekap', 'galeri/rekap%20kehadiran.jpg', 'Rekap Kehadiran', ['admin', 'ustadz', 'wali']],
+  ['analisis', 'galeri/analisis%20perkembangan.png', 'Analisis Perkembangan', ['admin']],
+  ['santri', 'galeri/Data%20Santri.png', 'Data Santri', ['admin']],
+  ['scan', 'galeri/Scanner%20QR.png', 'Scan Barcode', ['admin', 'ustadz']],
+  ['kartu', 'galeri/Kartu%20id%20Santri.png', 'Kartu ID Santri & Ustadz/Ustadzah', ['admin']],
+  ['profil', 'galeri/Pengaturan.png', 'Profil & Pengaturan', ['admin']]
 ];
 
 /* ===== LOGIN / LOGOUT ===== */
@@ -132,19 +254,21 @@ function login(e) {
 function logout() { sessionStorage.removeItem('me'); stopScan(); location.reload(); }
 function start(u) {
   me = u; $('#login').hidden = true; $('#app').hidden = false;
+  startClock();
   const roleNames = { admin: 'Admin', ustadz: 'Ustadz', wali: 'Wali Santri' };
-  const roleIcons = { admin: '🛡️', ustadz: '🎓', wali: '👪' };
-  const accountIcons = {
-    admin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-3 8-7 10-4-2-7-5.3-7-10V6l7-3Z"></path><path d="m9 12 2 2 4-4"></path></svg>',
-    ustadz: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-5 9 5-9 5-9-5Z"></path><path d="M7 11v5c3.2 2.3 6.8 2.3 10 0v-5"></path><path d="M21 9v6"></path></svg>',
-    wali: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><path d="M3.5 20c.5-3.2 2.3-5 5.5-5s5 1.8 5.5 5"></path><path d="M16 5.5a3 3 0 0 1 0 5.8M17 15c2.1.5 3.3 2.1 3.5 5"></path></svg>'
+  const profileImages = {
+    admin: 'galeri/Ikon%20Admin.jpg',
+    ustadz: 'galeri/Ikon%20Ustadz.jpg',
+    wali: 'galeri/Ikon%20Wali%20santri.jpg'
   };
-  $('#who').textContent = roleIcons[u.role] + ' ' + roleNames[u.role] + ' · ' + u.nama;
-  $('#accountIcon').innerHTML = accountIcons[u.role];
+  $('#whoAvatar').src = profileImages[u.role];
+  $('#whoAvatar').alt = 'Profil ' + roleNames[u.role];
+  $('#whoText').textContent = roleNames[u.role] + ' · ' + u.nama;
+  $('#accountIcon').innerHTML = `<img src="${profileImages[u.role]}" alt="">`;
   $('#accountRole').textContent = roleNames[u.role];
-  $('#accountName').textContent = u.nama;
+  $('#accountName').textContent = u.role === 'wali' ? 'Wali Santri PP. Al-Mubarokah' : u.nama;
   const allowed = MENU.filter(m => m[3].includes(u.role));
-  $('#nav').innerHTML = allowed.map(m => `<a data-p="${m[0]}" onclick="go('${m[0]}')">${m[1]} ${m[2]}</a>`).join('');
+  $('#nav').innerHTML = allowed.map(m => `<a data-p="${m[0]}" onclick="go('${m[0]}')"><span class="nav-icon" style="--nav-icon:url('${m[1]}')" aria-hidden="true"></span>${m[2]}</a>`).join('');
   go(allowed[0][0]);
 }
 function go(p) {
@@ -162,66 +286,131 @@ const PAGES = {}, AFTER = {};
 // -- Dashboard
 PAGES.dashboard = () => {
   const ids = mySantri().map(x => x.id), t = today();
-  const c = { Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0 };
-  db.absen.forEach(a => { if (a.t === 's' && a.tgl === t && ids.includes(a.id)) c[a.st]++; });
-  const bg = ['#0b6e4f,#17a077', '#2f7fd1,#58a6f0', '#ef8a2b,#f7b267', '#d64545,#ee7c7c'];
-  return `<div class="grid"><div class="stat" style="background:linear-gradient(135deg,#8a54c7,#b283e6)"><b>${ids.length}</b>Total santri</div>
-  ${ST.map((s, i) => `<div class="stat" style="background:linear-gradient(135deg,${bg[i]})"><b>${c[s]}</b>${s} hari ini</div>`).join('')}</div>
+  const c = Object.fromEntries(ST.map(status => [status, 0]));
+  db.kehadiran.forEach(a => { if (a.t === 's' && a.tgl === t && ids.includes(a.personId)) c[a.keterangan]++; });
+  const bg = { Hadir: '#0b6e4f,#17a077', Alfa: '#d64545,#ee7c7c', Izin: '#2f7fd1,#58a6f0', Sakit: '#ef8a2b,#f7b267', Pulang: '#8a54c7,#b283e6' };
+  return `<div class="dashboard-clock"><span id="dashboardDate"></span><b id="dashboardTime"></b></div>
+  <div class="grid"><div class="stat" style="background:linear-gradient(135deg,#8a54c7,#b283e6)"><b>${ids.length}</b>Total santri</div>
+  ${ST.map(s => `<div class="stat" style="background:linear-gradient(135deg,${bg[s]})"><b>${c[s]}</b>${s} hari ini</div>`).join('')}</div>
   <div class="card"><h3>Kehadiran 7 hari terakhir (%)</h3><canvas id="ch" height="110"></canvas></div>`;
 };
 AFTER.dashboard = () => {
+  refreshClock();
   const ids = mySantri().map(x => x.id), lab = [], val = [];
   for (let d = 6; d >= 0; d--) {
-    const dt = new Date(); dt.setDate(dt.getDate() - d); const t = dt.toISOString().slice(0, 10);
-    const r = db.absen.filter(a => a.t === 's' && a.tgl === t && ids.includes(a.id));
-    if (r.length) { lab.push(t.slice(5)); val.push(Math.round(r.filter(a => a.st === 'Hadir').length / r.length * 100)); }
+    const dt = new Date(); dt.setDate(dt.getDate() - d); const t = localDate(dt);
+    const r = db.kehadiran.filter(a => a.t === 's' && a.tgl === t && ids.includes(a.personId));
+    if (r.length) { lab.push(t.slice(5)); val.push(Math.round(r.filter(a => a.keterangan === 'Hadir').length / r.length * 100)); }
   }
   drawChart('ch', 'bar', lab, [{ label: '% hadir', data: val, backgroundColor: '#0b6e4f' }]);
 };
+function refreshClock() {
+  const now = new Date(), date = $('#dashboardDate'), time = $('#dashboardTime');
+  if (date) date.textContent = dateLabel(localDate(now));
+  if (time) time.textContent = localTime(now);
+  const entryDate = $('#entryDate'), entryTime = $('#entryTime');
+  if (!pendingScan) {
+    if (entryDate) entryDate.value = localDate(now);
+    if (entryTime) entryTime.value = localTime(now);
+  }
+}
+function startClock() {
+  refreshClock();
+  if (!clockTimer) clockTimer = setInterval(refreshClock, 1000);
+}
 function drawChart(id, type, labels, datasets) {
   if (chart) chart.destroy();
   chart = new Chart($('#' + id), { type, data: { labels, datasets }, options: { scales: { y: { min: 0, max: 100 } } } });
 }
 
-// -- Data Kehadiran (input manual)
+// -- Data Kehadiran
 PAGES.absensi = () => `<div class="card"><div class="bar noprint">
-  <span class="seg"><button class="${tab === 's' ? 'on' : ''}" style="${tab === 's' ? 'background:var(--g)' : ''}" onclick="tab='s';go('absensi')">Santri</button><button class="${tab === 'u' ? 'on' : ''}" style="${tab === 'u' ? 'background:var(--g)' : ''}" onclick="tab='u';go('absensi')">Ustadz</button></span>
+  <span class="seg"><button class="${tab === 's' ? 'on' : ''}" style="${tab === 's' ? 'background:var(--g)' : ''}" onclick="tab='s';go('absensi')">Santri</button><button class="${tab === 'u' ? 'on' : ''}" style="${tab === 'u' ? 'background:var(--g)' : ''}" onclick="tab='u';go('absensi')">Ustadz &amp; Ustadzah</button></span>
+  ${tab === 's' ? groupPicker('absensi', attendanceGroup) : ''}
+  ${tab === 'u' ? `<span class="seg"><button class="${staffKelompok === 'Ustadz' ? 'on' : ''}" style="${staffKelompok === 'Ustadz' ? 'background:var(--g)' : ''}" onclick="staffKelompok='Ustadz';go('absensi')">Ustadz</button><button class="${staffKelompok === 'Ustadzah' ? 'on' : ''}" style="${staffKelompok === 'Ustadzah' ? 'background:var(--g)' : ''}" onclick="staffKelompok='Ustadzah';go('absensi')">Ustadzah</button></span>` : ''}
   <input type="date" id="ad" value="${today()}" onchange="drawAbs()"><input id="aq" placeholder="Cari nama..." oninput="drawAbs()">
-  ${tab === 's' ? `<select id="ak" onchange="drawAbs()"><option value="">Semua kelas</option>${[...new Set(db.santri.map(x => x.kelas))].map(k => `<option>${k}</option>`).join('')}</select>` : ''}
-  <button class="btn gold sm" onclick="allHadir()">Semua Hadir</button></div><div id="abs"></div></div>`;
+  </div><div id="abs"></div></div>`;
 AFTER.absensi = () => drawAbs();
 function absRows() {
-  const q = ($('#aq').value || '').toLowerCase(), k = $('#ak') ? $('#ak').value : '';
-  return (tab === 's' ? db.santri : db.ustadz).filter(x => x.nama.toLowerCase().includes(q) && (!k || x.kelas === k));
+  const q = ($('#aq').value || '').toLowerCase(), tgl = $('#ad').value;
+  return db.kehadiran.filter(a => a.t === tab && a.tgl === tgl).map(a => ({ a, person: getAttendancePerson(a) }))
+    .filter(x => x.person && (tab !== 'u' || x.person.jenis === staffKelompok) && (tab !== 's' || (x.person.kelompok || 'Belum ditentukan') === attendanceGroup))
+    .filter(x => (x.person.nama + ' ' + x.a.kegiatan + ' ' + x.a.kitab).toLowerCase().includes(q));
 }
 function drawAbs() {
-  const tgl = $('#ad').value;
-  $('#abs').innerHTML = `<table><tr><th>Nama</th>${tab === 's' ? '<th>Kelas</th>' : ''}<th>Status</th><th>Jam</th></tr>${absRows().map(x => {
-    const a = getA(tab, x.id, tgl);
-    return `<tr><td>${esc(x.nama)}</td>${tab === 's' ? `<td>${x.kelas}</td>` : ''}<td><select style="width:auto" onchange="setA('${tab}',${x.id},'${tgl}',this.value);drawAbs()"><option value="">— belum —</option>${ST.map(s => `<option ${a && a.st === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td>${a ? a.jam : '-'}</td></tr>`;
-  }).join('')}</table>`;
+  const rows = absRows();
+  const headers = tab === 's' ? '<th>Kelompok</th><th>Nama</th><th>Kelas</th><th>Kegiatan</th><th>Kitab kuning</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>' : '<th>Jenis</th><th>Kode QR</th><th>Nama</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>';
+  $('#abs').innerHTML = rows.length ? `<table><tr>${headers}</tr>${rows.map(({ a, person }) =>
+    `<tr>${tab === 's' ? `<td>${esc(person.kelompok || '')}</td><td>${esc(person.nama)}</td><td>${esc(person.kelas)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>`}</tr>`).join('')}</table>` : '<p class="muted">Belum ada catatan kehadiran untuk tanggal ini.</p>';
 }
-function allHadir() { absRows().forEach(x => setA(tab, x.id, $('#ad').value, 'Hadir')); drawAbs(); toast('Semua ditandai Hadir'); }
 
 // -- Rekap
 PAGES.rekap = () => `<div class="card"><div class="bar noprint">
-  ${admin() ? `<select id="rt" onchange="drawRekap()"><option value="s">Santri</option><option value="u">Ustadz</option></select>` : ''}
+  ${admin() ? `<select id="rt" onchange="drawRekap()"><option value="s">Santri</option><option value="u">Ustadz</option><option value="a">Ustadzah</option></select>` : ''}
+  ${groupPicker('rekap', rekapKelompok)}
+  <select id="rekapActivity" onchange="drawRekap()"><option value="">Semua kegiatan</option>${activityOptions(true)}</select>
   <input type="month" id="rm" value="${ym(new Date())}" onchange="drawRekap()">
   <button class="btn sm" onclick="print()">🖨 Cetak / PDF</button><button class="btn gold sm" onclick="csv()">⬇ Excel (CSV)</button></div><div id="rk"></div></div>`;
 AFTER.rekap = () => drawRekap();
+function activityOptions(includeHistory) {
+  const options = ['Harian', 'Mingguan'].map(category =>
+    `<optgroup label="${category}">${ACTIVITIES.filter(a => a.kategori === category).map(a => `<option>${esc(a.nama)}</option>`).join('')}</optgroup>`).join('');
+  const history = includeHistory ? [...new Set(db.kehadiran.map(a => a.kegiatan).filter(name => name && !ACTIVITIES.some(activity => activity.nama === name)))] : [];
+  return options + (history.length ? `<optgroup label="Riwayat">${history.map(name => `<option>${esc(name)}</option>`).join('')}</optgroup>` : '');
+}
+function kitabOptions() {
+  return [...new Set(db.kehadiran.map(a => a.kitab).filter(Boolean))].map(name => `<option value="${esc(name)}"></option>`).join('');
+}
+function groupPicker(view, selected) {
+  const id = view === 'rekap' ? ' id="rekapGroups"' : '';
+  const groups = [
+    { value: 'Banin', label: 'Banin (Santriwan)' },
+    { value: 'Banat', label: 'Banat (Santriwati)' }
+  ];
+  if (db.santri.some(s => (s.kelompok || 'Belum ditentukan') === 'Belum ditentukan')) {
+    groups.push({ value: 'Belum ditentukan', label: 'Belum ditentukan' });
+  }
+  return `<div${id} class="seg group-picker" role="group" aria-label="Pilih kelompok santri">${groups.map(group =>
+    `<button type="button" class="${selected === group.value ? 'on' : ''}" aria-pressed="${selected === group.value}" onclick="selectSantriGroup('${view}','${group.value}')">${group.label}</button>`).join('')}</div>`;
+}
+function selectSantriGroup(view, group) {
+  if (view === 'santri') santriKelompok = group;
+  else if (view === 'absensi') attendanceGroup = group;
+  else rekapKelompok = group;
+  go(view);
+}
 function rekapData() {
-  const t = admin() ? $('#rt').value : 's', m = $('#rm').value;
-  const list = t === 's' ? mySantri() : db.ustadz;
-  return list.map(x => ({ x, t, c: cnt(t, x.id, m, m) }));
+  const type = admin() ? $('#rt').value : 's', month = $('#rm').value, activity = type === 's' ? $('#rekapActivity').value : '';
+  return db.kehadiran.filter(a => {
+    const person = getAttendancePerson(a);
+    if (!person || !a.tgl.startsWith(month) || (activity && a.kegiatan !== activity)) return false;
+    if (type === 's') return a.t === 's' && mySantri().some(x => x.id === person.id) && (person.kelompok || 'Belum ditentukan') === rekapKelompok;
+    return a.t === 'u' && person.jenis === (type === 'a' ? 'Ustadzah' : 'Ustadz');
+  }).map(a => ({ a, person: getAttendancePerson(a) })).sort((x, y) => y.a.tgl.localeCompare(x.a.tgl) || y.a.jam.localeCompare(x.a.jam));
 }
 function drawRekap() {
-  $('#rk').innerHTML = `<h3 style="margin-top:12px">Rekap ${$('#rm').value}</h3><table><tr><th>Nama</th><th>Kelas</th>${ST.map(s => `<th>${s}</th>`).join('')}<th>%</th></tr>${rekapData().map(({ x, c }) =>
-    `<tr><td>${esc(x.nama)}</td><td>${x.kelas || '-'}</td>${ST.map(s => `<td>${c[s]}</td>`).join('')}<td><b>${c.pct}%</b></td></tr>`).join('')}</table>`;
+  const type = admin() ? $('#rt').value : 's';
+  const isSantri = type === 's';
+  const groupName = isSantri ? rekapKelompok : (type === 'a' ? 'Ustadzah' : 'Ustadz');
+  $('#rekapGroups').hidden = !isSantri;
+  $('#rekapActivity').hidden = !isSantri;
+  const rows = rekapData();
+  const headers = isSantri
+    ? '<th>Kelompok</th><th>Nama</th><th>Kelas</th><th>Jenis kegiatan</th><th>Kitab kuning</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>'
+    : '<th>Jenis</th><th>Kode QR</th><th>Nama</th><th>Hari/Tanggal</th><th>Waktu</th><th>Keterangan</th>';
+  $('#rk').innerHTML = `<h3 style="margin-top:12px">Rekap ${$('#rm').value} · ${groupName}</h3><p class="muted">${rows.length} catatan kehadiran</p>${rows.length ? `<table><tr>${headers}</tr>${rows.map(({ a, person }) =>
+    `<tr>${isSantri ? `<td>${esc(person.kelompok || 'Belum ditentukan')}</td><td>${esc(person.nama)}</td><td>${esc(person.kelas)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.kitab || '-')}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>` : `<td>${esc(person.jenis)}</td><td>${esc(person.kode)}</td><td>${esc(person.nama)}</td><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.keterangan)}</td>`}</tr>`).join('')}</table>` : '<p class="muted">Belum ada data pada periode ini.</p>'}`;
 }
 function csv() {
-  const rows = [['Nama', 'Kelas', ...ST, 'Persen'], ...rekapData().map(({ x, c }) => [x.nama, x.kelas || '', ...ST.map(s => c[s]), c.pct])];
+  const isSantri = (admin() ? $('#rt').value : 's') === 's';
+  const rows = [
+    isSantri ? ['Kelompok', 'Nama', 'Kelas', 'Jenis kegiatan', 'Kitab kuning', 'Hari/Tanggal', 'Waktu', 'Keterangan'] : ['Jenis', 'Kode QR', 'Nama', 'Hari/Tanggal', 'Waktu', 'Keterangan'],
+    ...rekapData().map(({ a, person }) => isSantri
+      ? [person.kelompok || 'Belum ditentukan', person.nama, person.kelas, a.kegiatan, a.kitab || '', dateLabel(a.tgl), a.jam, a.keterangan]
+      : [person.jenis, person.kode, person.nama, dateLabel(a.tgl), a.jam, a.keterangan])
+  ];
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
   a.download = 'rekap-' + $('#rm').value + '.csv'; a.click();
 }
 
@@ -247,52 +436,151 @@ function drawAn() {
 }
 
 // -- Data Santri (CRUD)
-PAGES.santri = () => `<div class="card"><button class="btn" onclick="formSantri()">+ Tambah Santri</button><table style="margin-top:12px"><tr><th>Foto</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Asal</th><th></th></tr>${db.santri.map(x =>
+PAGES.santri = () => `<div class="card"><div class="bar"><button class="btn" onclick="formSantri()">+ Tambah Santri</button>${groupPicker('santri', santriKelompok)}</div><h3 style="margin-top:14px">${santriKelompok}</h3><table><tr><th>Foto</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Asal</th><th></th></tr>${db.santri.filter(x => (x.kelompok || 'Belum ditentukan') === santriKelompok).map(x =>
   `<tr><td>${av(x)}</td><td>${x.nis}</td><td>${esc(x.nama)}</td><td>${x.kelas}</td><td>${esc(x.asal)}</td><td><button class="btn sm" onclick="formSantri(${x.id})">Ubah</button> <button class="btn red sm" onclick="delSantri(${x.id})">Hapus</button></td></tr>`).join('')}</table></div>`;
 function formSantri(id) {
-  const x = db.santri.find(s => s.id === id) || { nis: String(new Date().getFullYear()) + String(db.santri.length + 1).padStart(3, '0'), nama: '', kelas: '', asal: '', foto: '' };
-  modal(`<h3>${id ? 'Ubah' : 'Tambah'} Santri</h3><label>NIS<input id="fn" value="${x.nis}"></label><label>Nama<input id="fm" value="${esc(x.nama)}"></label><label>Kelas<input id="fk" value="${x.kelas}"></label><label>Asal daerah<input id="fa" value="${esc(x.asal)}"></label>
+  const x = db.santri.find(s => s.id === id) || { nis: String(new Date().getFullYear()) + String(db.santri.length + 1).padStart(3, '0'), nama: '', kelas: '', kelompok: santriKelompok, asal: '', foto: '' };
+  const groups = ['Banin', 'Banat'];
+  if (db.santri.some(s => (s.kelompok || 'Belum ditentukan') === 'Belum ditentukan') || x.kelompok === 'Belum ditentukan') groups.push('Belum ditentukan');
+  modal(`<h3>${id ? 'Ubah' : 'Tambah'} Santri</h3><label>Kelompok<select id="fg">${groups.map(g => `<option ${((x.kelompok || 'Belum ditentukan') === g) ? 'selected' : ''}>${g}</option>`).join('')}</select></label><label>NIS<input id="fn" value="${x.nis}"></label><label>Nama<input id="fm" value="${esc(x.nama)}"></label><label>Kelas<input id="fk" value="${x.kelas}"></label><label>Asal daerah<input id="fa" value="${esc(x.asal)}"></label>
   <label>Foto<input type="file" accept="image/*" onchange="readImg(this,d=>window._foto=d,150)"></label>
   <div class="bar"><button class="btn" onclick="saveSantri(${id || 0})">Simpan</button><button class="btn red" onclick="closeM()">Batal</button></div>`);
   window._foto = x.foto;
 }
 function saveSantri(id) {
-  const o = { nis: $('#fn').value.trim(), nama: $('#fm').value.trim(), kelas: $('#fk').value.trim(), asal: $('#fa').value.trim(), foto: window._foto || '' };
+  const kelas = $('#fk').value.trim();
+  const o = { kelompok: $('#fg').value, nis: $('#fn').value.trim(), nama: $('#fm').value.trim(), kelas: CLASS_ROMAN[kelas] || kelas, asal: $('#fa').value.trim(), foto: window._foto || '' };
   if (!o.nis || !o.nama) return toast('NIS dan nama wajib diisi', 'err');
   if (db.santri.some(s => s.nis === o.nis && s.id !== id)) return toast('NIS sudah dipakai', 'err');
   id ? Object.assign(db.santri.find(s => s.id === id), o) : db.santri.push({ id: Math.max(0, ...db.santri.map(s => s.id)) + 1, ...o });
+  santriKelompok = o.kelompok;
   save(); closeM(); go('santri'); toast('Data santri disimpan');
 }
-function delSantri(id) { if (confirm('Hapus santri ini beserta data kehadirannya?')) { db.santri = db.santri.filter(s => s.id !== id); db.absen = db.absen.filter(a => !(a.t === 's' && a.id === id)); save(); go('santri'); } }
+function delSantri(id) { if (confirm('Hapus santri ini beserta data kehadirannya?')) { db.santri = db.santri.filter(s => s.id !== id); db.kehadiran = db.kehadiran.filter(a => !(a.t === 's' && a.personId === id)); save(); go('santri'); } }
 function readImg(inp, cb, max) { // perkecil gambar agar hemat penyimpanan
   const f = inp.files[0]; if (!f) return; const r = new FileReader();
   r.onload = () => { const i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', .8)); }; i.src = r.result; };
   r.readAsDataURL(f);
 }
 
-// -- Scan barcode
-PAGES.scan = () => `<div class="card"><h3>Scanner Barcode</h3><div class="bar noprint"><button class="btn" onclick="startScan()">▶ Aktifkan Kamera</button><button class="btn red" onclick="stopScan()">■ Stop</button></div>
-  <div id="reader" style="margin-top:12px"></div><div id="res"></div>
-  <h3 style="margin-top:16px">Input manual (cadangan)</h3><div class="bar"><input id="man" placeholder="Masukkan NIS" onkeydown="if(event.key=='Enter')doScan($('#man').value)"><button class="btn gold" onclick="doScan($('#man').value)">Catat Hadir</button></div></div>`;
+// -- Scan QR and attendance entry
+PAGES.scan = () => `<div class="card">
+  <div class="seg noprint"><button class="${scanMode === 's' ? 'on' : ''}" style="${scanMode === 's' ? 'background:var(--g)' : ''}" onclick="setScanMode('s')">Kehadiran Santri</button><button class="${scanMode === 'u' ? 'on' : ''}" style="${scanMode === 'u' ? 'background:var(--g)' : ''}" onclick="setScanMode('u')">Kehadiran Ustadz/Ustadzah</button></div>
+  <h3 style="margin-top:14px">Scan QR ${scanMode === 's' ? 'Santri' : 'Ustadz/Ustadzah'}</h3>
+  <div class="bar noprint"><button class="btn" onclick="startScan()" ${pendingScan ? 'disabled' : ''}>▶ Aktifkan Kamera</button><button class="btn red" onclick="stopScan()">■ Stop</button></div>
+  <div id="reader" style="margin-top:12px"></div><div id="scanNotice" aria-live="polite"></div>
+  <h3 style="margin-top:18px">Input manual / konfirmasi hasil scan</h3><div id="entryForm"></div></div>`;
+AFTER.scan = () => drawEntryForm();
+function setScanMode(mode) {
+  stopScan(); scanMode = mode; pendingScan = null; entryPersonId = ''; go('scan');
+}
+function drawEntryForm() {
+  const isSantri = scanMode === 's';
+  const people = isSantri ? db.santri : db.ustadz;
+  const selectedId = pendingScan ? pendingScan.personId : Number(entryPersonId);
+  const at = pendingScan ? pendingScan.time : new Date();
+  const peopleOptions = people.map(person => `<option value="${person.id}" ${selectedId === person.id ? 'selected' : ''}>${esc(person.nama)}</option>`).join('');
+  const selectedStudent = isSantri ? db.santri.find(person => person.id === selectedId) : null;
+  const activityField = isSantri ? `<label>Jenis kegiatan<select id="entryActivity" required><option value="">Pilih kegiatan</option>${activityOptions(false)}</select></label>
+    <label>Nama kitab kuning<input id="entryKitab" list="kitabOptions" placeholder="Tulis nama kitab (opsional)"><datalist id="kitabOptions">${kitabOptions()}</datalist></label>` : '';
+  $('#entryForm').innerHTML = `<div class="attendance-form">
+    <label>Nama ${isSantri ? 'santri' : 'ustadz/ustadzah'}<select id="entryPerson" ${pendingScan ? 'disabled' : ''} onchange="entryPersonId=this.value;updateEntryClass()"><option value="">Pilih nama</option>${peopleOptions}</select></label>
+    ${isSantri ? `<label>Kelas<input id="entryClass" value="${selectedStudent ? esc(selectedStudent.kelas) : ''}" readonly></label>` : `<label>Kode QR<input id="entryCode" value="${selectedId ? esc((db.ustadz.find(person => person.id === selectedId) || {}).kode || '') : ''}" readonly></label>`}
+    ${activityField}
+    <label>Tanggal<input id="entryDate" value="${localDate(at)}" readonly></label>
+    <label>Waktu<input id="entryTime" value="${localTime(at)}" readonly></label>
+    <label>Keterangan<select id="entryStatus">${ST.map(status => `<option>${status}</option>`).join('')}</select></label>
+    <div class="bar attendance-actions"><button class="btn" onclick="submitAttendance()">Kirim</button><button class="btn red" onclick="${pendingScan ? 'cancelPendingScan()' : 'clearAttendanceForm()'}">Batal</button></div>
+  </div>`;
+  const notice = $('#scanNotice');
+  if (pendingScan) {
+    const person = isSantri ? db.santri.find(x => x.id === pendingScan.personId) : db.ustadz.find(x => x.id === pendingScan.personId);
+    notice.innerHTML = `<div class="res">${av(person)}<div><b>QR terbaca: ${esc(person.nama)}</b><br>Periksa data, lalu tekan Kirim. Belum disimpan.</div></div>`;
+  } else notice.innerHTML = '';
+}
+function updateEntryClass() {
+  const selected = db.santri.find(person => person.id === Number(entryPersonId));
+  const classInput = $('#entryClass'), codeInput = $('#entryCode');
+  if (classInput) classInput.value = selected ? selected.kelas : '';
+  if (codeInput) {
+    const staff = db.ustadz.find(person => person.id === Number(entryPersonId));
+    codeInput.value = staff ? staff.kode : '';
+  }
+}
+function clearAttendanceForm() {
+  entryPersonId = '';
+  drawEntryForm();
+}
+function cancelPendingScan() {
+  pendingScan = null;
+  entryPersonId = '';
+  drawEntryForm();
+}
 function startScan() {
+  if (pendingScan) return toast('Kirim atau batalkan hasil scan terlebih dahulu', 'err');
   stopScan(); scanner = new Html5Qrcode('reader');
   scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, t => doScan(t), () => { }).catch(() => toast('Kamera tidak dapat diakses. Gunakan input manual.', 'err'));
 }
 function stopScan() { if (scanner) { scanner.stop().catch(() => { }); scanner = null; } }
-function doScan(nis) {
-  nis = String(nis).trim(); if (nis === lastScan) return; lastScan = nis; setTimeout(() => lastScan = '', 3000); // cegah scan ganda
-  const s = db.santri.find(x => x.nis === nis);
-  if (!s) return toast('NIS ' + nis + ' tidak ditemukan', 'err');
-  setA('s', s.id, today(), 'Hadir'); beep(); toast('✔ ' + s.nama + ' hadir');
-  $('#res').innerHTML = `<div class="res">${av(s)}<div><b>${esc(s.nama)}</b><br>${s.kelas} · ${esc(s.asal)}<br>Hadir pukul ${new Date().toTimeString().slice(0, 5)}</div></div>`;
+function doScan(code) {
+  code = String(code).trim();
+  if (!code || pendingScan || code === lastScan) return;
+  lastScan = code; setTimeout(() => lastScan = '', 3000);
+  const person = scanMode === 's' ? db.santri.find(x => x.nis === code) : db.ustadz.find(x => x.kode && x.kode.toUpperCase() === code.toUpperCase());
+  if (!person) return toast('QR ' + code + ' tidak ditemukan pada mode ini', 'err');
+  pendingScan = { t: scanMode, personId: person.id, time: new Date() };
+  entryPersonId = String(person.id);
+  stopScan(); drawEntryForm();
+}
+function submitAttendance() {
+  const isSantri = scanMode === 's';
+  const personId = pendingScan ? pendingScan.personId : Number($('#entryPerson').value);
+  const person = isSantri ? db.santri.find(x => x.id === personId) : db.ustadz.find(x => x.id === personId);
+  if (!person) return toast('Pilih nama terlebih dahulu', 'err');
+  if (pendingScan && pendingScan.t !== scanMode) return toast('Mode kehadiran tidak sesuai dengan QR', 'err');
+  const kegiatan = isSantri ? $('#entryActivity').value : '';
+  if (isSantri && !kegiatan) return toast('Pilih jenis kegiatan terlebih dahulu', 'err');
+  const at = pendingScan ? pendingScan.time : new Date();
+  const record = {
+    id: Math.max(0, ...db.kehadiran.map(item => Number(item.id) || 0)) + 1,
+    t: scanMode,
+    personId,
+    kegiatan,
+    kitab: isSantri ? $('#entryKitab').value.trim() : '',
+    tgl: localDate(at),
+    jam: localTime(at),
+    keterangan: $('#entryStatus').value
+  };
+  db.kehadiran.push(record);
+  save();
+  toast('Kehadiran ' + person.nama + ' berhasil disimpan');
+  pendingScan = null;
+  entryPersonId = '';
+  go('scan');
 }
 
 // -- Kartu ID
-PAGES.kartu = () => `<div class="bar noprint" style="margin-bottom:4px"><button class="btn" onclick="print()">🖨 Cetak Semua</button></div><div class="cards">${mySantri().map(x =>
-  `<div><div class="idc" id="c${x.id}"><div class="hd"><span class="logo">${db.settings.logo ? `<img src="${db.settings.logo}">` : '🕌'}</span><span class="brand-card-title">${esc(db.settings.nama)}<small lang="ar" dir="rtl">${PONDOK_ARABIC_NAME}</small></span></div>${av(x)}<h4>${esc(x.nama)}</h4><p>Kelas ${x.kelas} · ${esc(x.asal)}</p><div class="qr" id="q${x.id}"></div><div class="ft">NIS ${x.nis} · KARTU SANTRI</div></div>
-  <button class="btn gold sm noprint" style="margin-top:6px" onclick="dl(${x.id})">⬇ Unduh PNG</button></div>`).join('')}</div>`;
-AFTER.kartu = () => mySantri().forEach(x => new QRCode($('#q' + x.id), { text: x.nis, width: 90, height: 90 }));
-function dl(id) { html2canvas($('#c' + id), { scale: 3, useCORS: true }).then(c => { const a = document.createElement('a'); a.href = c.toDataURL(); a.download = 'kartu-' + db.santri.find(s => s.id === id).nis + '.png'; a.click(); }); }
+function kartu(x, type) {
+  const isSantri = type === 's', code = isSantri ? x.nis : x.kode, key = `${type}-${x.id}`;
+  const extra = isSantri ? `Kelas ${esc(x.kelas)} · ${esc(x.asal)}` : `${esc(x.jenis)} · Kode ${esc(code)}`;
+  const footer = isSantri ? `NIS ${esc(code)} · KARTU SANTRI` : `KODE ${esc(code)} · KARTU ${esc(x.jenis.toUpperCase())}`;
+  return `<div><div class="idc" id="c-${key}"><div class="hd"><span class="logo">${db.settings.logo ? `<img src="${db.settings.logo}">` : '🕌'}</span><span class="brand-card-title"><small lang="ar" dir="rtl">${PONDOK_ARABIC_NAME}</small>${esc(db.settings.nama)}</span></div>${av(x)}<h4>${esc(x.nama)}</h4><p>${extra}</p><div class="qr" id="q-${key}"></div><div class="ft">${footer}</div></div>
+  <button class="btn gold sm noprint" style="margin-top:6px" onclick="dlCard('c-${key}','kartu-${code}')">⬇ Unduh PNG</button></div>`;
+}
+PAGES.kartu = () => `<div class="card"><div class="bar noprint" style="margin-bottom:14px"><span class="seg">
+  <button class="${kartuJenis === 's' ? 'on' : ''}" style="${kartuJenis === 's' ? 'background:var(--g)' : ''}" aria-pressed="${kartuJenis === 's'}" onclick="kartuJenis='s';go('kartu')">Kartu ID Santri</button>
+  <button class="${kartuJenis === 'u' ? 'on' : ''}" style="${kartuJenis === 'u' ? 'background:var(--g)' : ''}" aria-pressed="${kartuJenis === 'u'}" onclick="kartuJenis='u';go('kartu')">Ustadz &amp; Ustadzah</button>
+  </span><button class="btn" onclick="print()">🖨 Cetak Semua</button></div>
+  <h3>${kartuJenis === 's' ? 'Kartu ID Santri' : 'Kartu ID Ustadz/Ustadzah'}</h3>
+  <div class="cards">${(kartuJenis === 's' ? mySantri().map(x => kartu(x, 's')) : db.ustadz.map(x => kartu(x, 'u'))).join('')}</div></div>`;
+AFTER.kartu = () => {
+  if (kartuJenis === 's') {
+    mySantri().forEach(x => new QRCode($('#q-s-' + x.id), { text: x.nis, width: 90, height: 90 }));
+  } else {
+    db.ustadz.forEach(x => new QRCode($('#q-u-' + x.id), { text: x.kode, width: 90, height: 90 }));
+  }
+};
+function dlCard(id, filename) { html2canvas($('#' + id), { scale: 3, useCORS: true }).then(c => { const a = document.createElement('a'); a.href = c.toDataURL(); a.download = filename + '.png'; a.click(); }); }
 
 // -- Profil & pengaturan
 PAGES.profil = () => `<div class="card"><h3>Ganti Password</h3><div class="bar"><input id="pl" type="password" placeholder="Password lama"><input id="pb" type="password" placeholder="Password baru (min. 6)"><button class="btn" onclick="chPw()">Simpan</button></div></div>
@@ -326,8 +614,45 @@ function setupLoginScrollReveal() {
   });
 }
 
+function setupPageScrollReveal() {
+  if (!('IntersectionObserver' in window) ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  pageRevealObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      entry.target.classList.toggle('is-visible', entry.isIntersecting);
+    });
+  }, { threshold: 0, rootMargin: '0px 0px -24px 0px' });
+
+  pageRevealMutationObserver = new MutationObserver(observePageContent);
+  pageRevealMutationObserver.observe($('#view'), { childList: true, subtree: true });
+  observePageContent();
+}
+
+function observePageContent() {
+  if (!pageRevealObserver) return;
+  const targets = new Set(document.querySelectorAll(
+    '#view > *, #view .stat, #view table tr, #view .attendance-form > *'
+  ));
+
+  pageRevealTargets.forEach(target => {
+    if (!targets.has(target)) {
+      pageRevealObserver.unobserve(target);
+      pageRevealTargets.delete(target);
+    }
+  });
+  targets.forEach((target, index) => {
+    if (pageRevealTargets.has(target)) return;
+    target.classList.add('scroll-reveal');
+    target.style.setProperty('--reveal-delay', `${Math.min(index * 45, 270)}ms`);
+    pageRevealTargets.add(target);
+    pageRevealObserver.observe(target);
+  });
+}
+
 brandUI();
 setupLoginScrollReveal();
+setupPageScrollReveal();
 const su = db.users.find(u => u.u === sessionStorage.getItem('me'));
 if (su && MENU.some(m => m[3].includes(su.role))) start(su);
 else if (su) sessionStorage.removeItem('me');

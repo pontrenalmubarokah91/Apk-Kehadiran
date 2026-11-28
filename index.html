@@ -54,7 +54,7 @@
 <!-- APLIKASI UTAMA -->
 <div id="app" hidden>
   <aside class="side noprint" id="side">
-    <div class="brand"><div class="logo sm" id="sideLogo"><img src="galeri/logo%20pondok.png" alt="Logo Pondok Pesantren Al-Mubarokah"></div><div class="brand-titles"><b class="pname" id="sideName"></b><span class="arabic-name" id="sideArabic" lang="ar" dir="rtl">معهد الإسلامية المباركة</span></div></div>
+    <div class="brand"><div class="logo sm" id="sideLogo"><img src="galeri/logo%20pondok.png" alt="Logo Pondok Pesantren Al-Mubarokah"></div><div class="brand-titles"><b class="pname" id="sideName"></b></div></div>
     <nav id="nav"></nav>
     <nav id="nav" onclick="if(event.target===this) side.classList.remove('open')"></nav>
     <div class="account-panel">
@@ -68,7 +68,7 @@
     <header class="top noprint">
       <button class="burger" onclick="side.classList.toggle('open')">☰</button>
       <h2 id="title"></h2>
-      <span id="who" class="who"></span>
+      <span id="who" class="who"><img id="whoAvatar" class="who-avatar" alt=""><span id="whoText"></span></span>
     </header>
     <main id="view"></main>
   </div>

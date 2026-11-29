@@ -771,8 +771,8 @@ function dlCard(id, filename) {
   if (qr) renderCardQr(qr);
   html2canvas(card, { scale: 3, useCORS: true }).then(rendered => {
     const output = document.createElement('canvas');
-    output.width = 896;
-    output.height = 1200;
+    output.width = Math.round(5.3 * 96 / 2.54);
+    output.height = Math.round(9 * 96 / 2.54);
     const context = output.getContext('2d');
     if (!context) throw new Error('Canvas 2D context is unavailable');
     context.drawImage(rendered, 0, 0, output.width, output.height);

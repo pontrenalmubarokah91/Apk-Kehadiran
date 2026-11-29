@@ -769,7 +769,21 @@ function printCards() { renderAllCardQrs(); print(); }
 function dlCard(id, filename) {
   const card = $('#' + id), qr = card.querySelector('.qr');
   if (qr) renderCardQr(qr);
-  html2canvas(card, { scale: 3, useCORS: true }).then(c => { const a = document.createElement('a'); a.href = c.toDataURL(); a.download = filename + '.png'; a.click(); });
+  html2canvas(card, { scale: 3, useCORS: true }).then(rendered => {
+    const output = document.createElement('canvas');
+    output.width = 896;
+    output.height = 1200;
+    const context = output.getContext('2d');
+    if (!context) throw new Error('Canvas 2D context is unavailable');
+    context.drawImage(rendered, 0, 0, output.width, output.height);
+    const a = document.createElement('a');
+    a.href = output.toDataURL('image/png');
+    a.download = filename + '.png';
+    a.click();
+  }).catch(error => {
+    console.error('Kartu gagal diunduh:', error);
+    toast('Gambar kartu gagal diunduh', 'err');
+  });
 }
 
 // -- Profil & pengaturan

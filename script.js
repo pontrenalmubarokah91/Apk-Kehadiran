@@ -4,10 +4,11 @@ const KEY = 'absensiSantri_v1', ST = ['Hadir', 'Alfa', 'Izin', 'Sakit', 'Pulang'
 const SUPABASE_URL = 'https://trevbmjliqaxfggigxea.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Ww8rJuf7xnGyqyyTKSu4ow_1jXqoyyp';
 const SUPABASE_ADMIN_EMAIL = 'pontrenalmubarokah91@gmail.com';
+const SUPABASE_USTADZ_EMAIL = 'pontrenalmubarokah91+ustadz@gmail.com';
 const cloudClient = window.supabase && typeof window.supabase.createClient === 'function'
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
   : null;
-let cloudAdminActive = false;
+let cloudAuthRole = '', cloudAuthUserId = '';
 const PONDOK_NAME = 'Pondok Pesantren Al-Mubarokah';
 const PONDOK_ARABIC_NAME = 'معهد الإسلامية المباركة';
 const PONDOK_LOGO = 'galeri/logo%20pondok.png';
@@ -87,6 +88,14 @@ const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}
 let db = JSON.parse(localStorage.getItem(KEY) || 'null') || seed();
 const save = () => localStorage.setItem(KEY, JSON.stringify(db));
 const SANTRI_SYNC_CANCELLED = 'Inisialisasi sinkronisasi dibatalkan';
+async function getCloudAccess(userId) {
+  const { data, error } = await cloudClient.from('app_access')
+    .select('app_role, display_name')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
 async function writeSantriProfiles(profiles) {
   if (!profiles.length) return;
   const { error } = await cloudClient.from('santri_profiles').upsert(
@@ -100,6 +109,7 @@ async function syncSantriProfiles() {
   const { data, error } = await cloudClient.from('santri_profiles').select('id, profile').order('id');
   if (error) throw error;
   if (!data.length) {
+    if (cloudAuthRole !== 'admin') throw new Error('Admin harus menginisialisasi data profil santri terlebih dahulu');
     if (!confirm('Database bersama masih kosong. Kirim data santri dari perangkat ini sebagai data awal? Lakukan ini dari perangkat yang memiliki data terbaru.')) {
       throw new Error(SANTRI_SYNC_CANCELLED);
     }
@@ -111,6 +121,137 @@ async function syncSantriProfiles() {
     return { ...row.profile, id: Number(row.id), asal: row.profile.asal || '', foto: row.profile.foto || '' };
   });
   save();
+}
+function createAttendanceClientId() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+function attendancePayload(record) {
+  const payload = { ...record };
+  delete payload.id;
+  delete payload.clientId;
+  return payload;
+}
+async function seedCloudAttendance(records) {
+  for (let i = 0; i < records.length; i += 250) {
+    const batch = records.slice(i, i + 250).map(record => {
+      record.clientId = record.clientId || createAttendanceClientId();
+      return { client_id: record.clientId, record: attendancePayload(record), created_by: cloudAuthUserId };
+    });
+    const { error } = await cloudClient.from('attendance_records').upsert(batch, {
+      onConflict: 'client_id',
+      ignoreDuplicates: true
+    });
+    if (error) throw error;
+  }
+}
+async function syncAttendanceRecords() {
+  if (!cloudClient || !cloudAuthUserId) throw new Error('Sesi Supabase tidak tersedia');
+  const loadRecords = async () => {
+    const records = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await cloudClient.from('attendance_records')
+        .select('id, client_id, record')
+        .order('id')
+        .range(from, from + 999);
+      if (error) throw error;
+      records.push(...data);
+      if (data.length < 1000) return records;
+    }
+  };
+  let rows = await loadRecords();
+  if (!rows.length && cloudAuthRole === 'admin' && db.kehadiran.length) {
+    if (!confirm('Data kehadiran Supabase masih kosong. Unggah riwayat lokal dari perangkat ini sebagai data awal?')) {
+      throw new Error(SANTRI_SYNC_CANCELLED);
+    }
+    await seedCloudAttendance(db.kehadiran);
+    rows = await loadRecords();
+  } else if (!rows.length && cloudAuthRole === 'ustadz' && db.kehadiran.length) {
+    throw new Error('Admin perlu masuk lebih dulu untuk memindahkan riwayat absensi lokal ke Supabase');
+  }
+  db.kehadiran = rows.map(row => {
+    if (!row.record || typeof row.record !== 'object') throw new Error('Data kehadiran di Supabase tidak valid');
+    return { ...row.record, id: Number(row.id), clientId: row.client_id };
+  });
+  save();
+}
+let cloudAttendanceChannel = null, cloudAttendanceRefreshTimer = null;
+async function refreshSharedAttendance() {
+  if (!cloudAuthUserId) return;
+  try {
+    await syncAttendanceRecords();
+    if (page === 'absensi') drawAbs();
+    else if (page === 'rekap') drawRekap();
+    else if (page === 'dashboard') go('dashboard');
+  } catch (error) {
+    console.error('Pembaruan kehadiran lintas perangkat gagal:', error);
+    toast('Gagal memuat pembaruan kehadiran dari Supabase.', 'err');
+  }
+}
+function stopCloudAttendanceSync() {
+  if (cloudAttendanceRefreshTimer) clearTimeout(cloudAttendanceRefreshTimer);
+  cloudAttendanceRefreshTimer = null;
+  if (!cloudAttendanceChannel || !cloudClient) return;
+  const channel = cloudAttendanceChannel;
+  cloudAttendanceChannel = null;
+  cloudClient.removeChannel(channel).then(status => {
+    if (status !== 'ok') console.warn('Channel sinkronisasi kehadiran tidak berhenti dengan normal:', status);
+  }).catch(error => console.error('Channel sinkronisasi kehadiran gagal dihentikan:', error));
+}
+function watchCloudAttendance() {
+  stopCloudAttendanceSync();
+  if (!cloudClient || !cloudAuthUserId) return;
+  let firstSubscription = true;
+  cloudAttendanceChannel = cloudClient.channel(`attendance-${cloudAuthUserId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance_records' }, () => {
+      if (cloudAttendanceRefreshTimer) clearTimeout(cloudAttendanceRefreshTimer);
+      cloudAttendanceRefreshTimer = setTimeout(() => {
+        cloudAttendanceRefreshTimer = null;
+        refreshSharedAttendance();
+      }, 200);
+    })
+    .subscribe(status => {
+      if (status === 'SUBSCRIBED') {
+        if (firstSubscription) firstSubscription = false;
+        else refreshSharedAttendance();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error('Channel sinkronisasi kehadiran Supabase gagal:', status);
+        toast('Sinkronisasi langsung kehadiran terputus. Muat ulang halaman untuk mencoba kembali.', 'err');
+      }
+    });
+}
+async function insertCloudAttendance(record) {
+  if (!cloudClient || !cloudAuthUserId || !cloudAuthRole) throw new Error('Sesi Supabase tidak tersedia');
+  record.clientId = record.clientId || createAttendanceClientId();
+  const { data, error } = await cloudClient.from('attendance_records').insert({
+    client_id: record.clientId,
+    record: attendancePayload(record),
+    created_by: cloudAuthUserId
+  }).select('id').single();
+  if (error) {
+    const { data: existing, error: lookupError } = await cloudClient.from('attendance_records')
+      .select('id')
+      .eq('client_id', record.clientId)
+      .maybeSingle();
+    if (!lookupError && existing) return Number(existing.id);
+    throw error;
+  }
+  return Number(data.id);
+}
+async function updateCloudAttendance(record) {
+  const { error } = await cloudClient.from('attendance_records')
+    .update({ record: attendancePayload(record) })
+    .eq('id', record.id);
+  if (error) throw error;
+}
+async function deleteCloudAttendance(id) {
+  const { error } = await cloudClient.from('attendance_records').delete().eq('id', id);
+  if (error) throw error;
 }
 async function deleteSantriProfile(id) {
   const { error } = await cloudClient.from('santri_profiles').delete().eq('id', id);
@@ -175,6 +316,10 @@ db.users.filter(user => user.role === 'admin' && user.p).forEach(user => {
   user.p = '';
   dbUpdated = true;
 });
+db.users.filter(user => user.role === 'ustadz' && user.p).forEach(user => {
+  user.p = '';
+  dbUpdated = true;
+});
 if (!Array.isArray(db.kehadiran)) {
   db.kehadiran = [];
   dbUpdated = true;
@@ -223,7 +368,7 @@ function seed() { // data contoh
   const ustadz = createStaffRoster();
   return {
     settings: { nama: PONDOK_NAME, logo: PONDOK_LOGO },
-    users: [{ u: 'admin', p: '', role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: 'ustadz123', role: 'ustadz', nama: 'Ustadz/Ustadzah' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Muhammad Fajri' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Muhammad Fajri' }],
+    users: [{ u: 'admin', p: '', role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: '', role: 'ustadz', nama: 'Ustadz/Ustadzah' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Muhammad Fajri' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Muhammad Fajri' }],
     santri, ustadz, absen: [], kehadiran: [], notes: {}
   };
 }
@@ -331,35 +476,62 @@ function togglePassword(button) {
 async function login(e) {
   e.preventDefault();
   const username = $('#lu').value.trim(), password = $('#lp').value, role = $('#lr').value;
-  if (role === 'admin') {
+  if (role === 'admin' || role === 'ustadz') {
     if (!cloudClient) return toast('Koneksi Supabase tidak tersedia. Periksa koneksi internet.', 'err');
-    const email = username.toLowerCase() === 'admin' ? SUPABASE_ADMIN_EMAIL : username.toLowerCase();
-    if (email !== SUPABASE_ADMIN_EMAIL) return toast('Gunakan username admin atau email Admin Supabase', 'err');
+    const loginAlias = role === 'admin' ? 'admin' : 'ustadz';
+    const email = username.toLowerCase() === loginAlias
+      ? (role === 'admin' ? SUPABASE_ADMIN_EMAIL : SUPABASE_USTADZ_EMAIL)
+      : username.toLowerCase();
+    if (role === 'admin' && email !== SUPABASE_ADMIN_EMAIL) return toast('Gunakan username admin atau email Admin Supabase', 'err');
+    if (!email.includes('@')) return toast(`Masukkan email akun ${role === 'admin' ? 'Admin' : 'Ustadz'} Supabase`, 'err');
     let result;
     try {
-      result = await cloudClient.auth.signInWithPassword({ email: SUPABASE_ADMIN_EMAIL, password });
+      result = await cloudClient.auth.signInWithPassword({ email, password });
     } catch (error) {
-      console.error('Login Admin gagal menghubungi Supabase:', error);
+      console.error('Login Supabase gagal menghubungi server:', error);
       return toast('Tidak dapat menghubungi Supabase. Periksa koneksi internet.', 'err');
     }
-    if (result.error) return toast('Email atau password Admin Supabase salah', 'err');
-    if (!result.data.user || !result.data.user.email || result.data.user.email.toLowerCase() !== SUPABASE_ADMIN_EMAIL) {
+    if (result.error) return toast(`Email atau password ${role === 'admin' ? 'Admin' : 'Ustadz'} Supabase salah`, 'err');
+    if (!result.data.user || !result.data.user.email || result.data.user.email.toLowerCase() !== email) {
       await cloudClient.auth.signOut({ scope: 'local' });
-      return toast('Akun Supabase ini tidak diizinkan sebagai Admin', 'err');
+      return toast(`Akun Supabase ini tidak diizinkan sebagai ${role === 'admin' ? 'Admin' : 'Ustadz'}`, 'err');
     }
+    let access;
+    try {
+      access = await getCloudAccess(result.data.user.id);
+    } catch (error) {
+      console.error('Hak akses Supabase tidak dapat dimuat:', error);
+      await cloudClient.auth.signOut({ scope: 'local' });
+      return toast('Hak akses akun belum disiapkan. Jalankan SQL setup Supabase.', 'err');
+    }
+    if (!access || access.app_role !== role) {
+      await cloudClient.auth.signOut({ scope: 'local' });
+      return toast('Akun Supabase ini belum diberi peran yang dipilih', 'err');
+    }
+    cloudAuthRole = role;
+    cloudAuthUserId = result.data.user.id;
     try {
       await syncSantriProfiles();
+      await syncAttendanceRecords();
     } catch (error) {
-      console.error('Sinkronisasi data santri gagal:', error);
+      console.error('Sinkronisasi data Supabase gagal:', error);
       await cloudClient.auth.signOut({ scope: 'local' });
+      cloudAuthRole = ''; cloudAuthUserId = '';
       const message = error.message === SANTRI_SYNC_CANCELLED
         ? 'Sinkronisasi dibatalkan. Masuk dari perangkat dengan data terbaru.'
-        : 'Gagal memuat data bersama. Pastikan tabel Supabase sudah disiapkan.';
+        : error.message === 'Admin harus menginisialisasi data profil santri terlebih dahulu'
+          ? error.message
+          : error.message === 'Admin perlu masuk lebih dulu untuk memindahkan riwayat absensi lokal ke Supabase'
+            ? error.message
+            : 'Gagal memuat data bersama. Pastikan SQL Supabase sudah dijalankan.';
       return toast(message, 'err');
     }
-    cloudAdminActive = true;
-    sessionStorage.setItem('me', 'admin');
-    start({ u: 'admin', role: 'admin', nama: 'Administrator Pondok' });
+    const user = role === 'admin'
+      ? { u: 'admin', role, nama: 'Administrator Pondok' }
+      : { u: 'ustadz', role, nama: access.display_name || (result.data.user.user_metadata || {}).full_name || 'Ustadz/Ustadzah' };
+    sessionStorage.setItem('me', user.u);
+    start(user);
+    watchCloudAttendance();
     return;
   }
   const u = db.users.find(x => x.u === username && x.p === password && x.role === role);
@@ -367,14 +539,15 @@ async function login(e) {
   sessionStorage.setItem('me', u.u); start(u);
 }
 async function logout() {
-  if (cloudAdminActive && cloudClient) {
+  stopCloudAttendanceSync();
+  if (cloudAuthRole && cloudClient) {
     const { error } = await cloudClient.auth.signOut();
     if (error) {
       console.error('Logout Supabase gagal:', error);
       await cloudClient.auth.signOut({ scope: 'local' });
     }
   }
-  cloudAdminActive = false;
+  cloudAuthRole = ''; cloudAuthUserId = '';
   sessionStorage.removeItem('me'); stopScan(); location.reload();
 }
 function start(u) {
@@ -489,7 +662,7 @@ function editAttendance(id) {
     <label>Keterangan<select id="editAttendanceStatus" required>${statusOptions.map(status => `<option ${status === record.keterangan ? 'selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
     <div class="bar"><button class="btn" onclick="saveAttendanceEdit(${Number(record.id)})">Simpan</button><button class="btn red" onclick="closeM()">Batal</button></div>`);
 }
-function saveAttendanceEdit(id) {
+async function saveAttendanceEdit(id) {
   if (!admin()) return toast('Anda tidak memiliki akses untuk mengubah data kehadiran', 'err');
   const record = db.kehadiran.find(item => Number(item.id) === Number(id));
   if (!record) return toast('Catatan kehadiran tidak ditemukan', 'err');
@@ -500,26 +673,42 @@ function saveAttendanceEdit(id) {
   const date = $('#editAttendanceDate').value, time = $('#editAttendanceTime').value;
   if (!date || !time) return toast('Tanggal dan waktu wajib diisi', 'err');
   if (isStudent && !$('#editAttendanceActivity').value) return toast('Pilih jenis kegiatan terlebih dahulu', 'err');
-  record.personId = personId;
-  record.tgl = date;
-  record.jam = time.length === 5 ? time + ':00' : time;
-  record.keterangan = $('#editAttendanceStatus').value;
+  const updated = {
+    ...record,
+    personId,
+    tgl: date,
+    jam: time.length === 5 ? time + ':00' : time,
+    keterangan: $('#editAttendanceStatus').value
+  };
   if (isStudent) {
-    record.nama = person.nama;
-    record.kelas = $('#editAttendanceClass').value.trim() || person.kelas;
-    record.kegiatan = $('#editAttendanceActivity').value;
-    record.kitab = $('#editAttendanceKitab').value.trim();
+    updated.nama = person.nama;
+    updated.kelas = $('#editAttendanceClass').value.trim() || person.kelas;
+    updated.kegiatan = $('#editAttendanceActivity').value;
+    updated.kitab = $('#editAttendanceKitab').value.trim();
   }
+  try {
+    await updateCloudAttendance(updated);
+  } catch (error) {
+    console.error('Catatan kehadiran gagal diperbarui di Supabase:', error);
+    return toast('Catatan tidak diubah karena gagal memperbarui data cloud', 'err');
+  }
+  Object.assign(record, updated);
   save(); closeM(); drawAbs(); toast('Catatan kehadiran berhasil diubah');
 }
-function deleteAttendance(id) {
+async function deleteAttendance(id) {
   if (!admin()) return toast('Anda tidak memiliki akses untuk menghapus data kehadiran', 'err');
   const index = db.kehadiran.findIndex(item => Number(item.id) === Number(id));
   if (index < 0) return toast('Catatan kehadiran tidak ditemukan', 'err');
   const person = getAttendancePerson(db.kehadiran[index]);
   const name = person ? person.nama : 'peserta';
   if (!confirm(`Hapus catatan kehadiran ${name} pada ${dateLabel(db.kehadiran[index].tgl)}?`)) return;
-  db.kehadiran.splice(index, 1);
+  try {
+    await deleteCloudAttendance(id);
+  } catch (error) {
+    console.error('Catatan kehadiran gagal dihapus dari Supabase:', error);
+    return toast('Catatan tidak dihapus karena gagal memperbarui data cloud', 'err');
+  }
+  db.kehadiran = db.kehadiran.filter(item => Number(item.id) !== Number(id));
   save(); drawAbs(); toast('Catatan kehadiran berhasil dihapus');
 }
 
@@ -642,7 +831,7 @@ async function saveSantri(id) {
   }
   santriKelompok = o.kelompok;
   save(); closeM(); go('santri');
-  if (cloudAdminActive) {
+  if (cloudAuthRole === 'admin') {
     try {
       await writeSantriProfiles([savedStudent]);
     } catch (error) {
@@ -655,7 +844,7 @@ async function saveSantri(id) {
 }
 async function delSantri(id) {
   if (!confirm('Hapus santri ini beserta data kehadirannya?')) return;
-  if (cloudAdminActive) {
+  if (cloudAuthRole === 'admin') {
     try {
       await deleteSantriProfile(id);
     } catch (error) {
@@ -682,7 +871,7 @@ PAGES.scan = () => {
   <h3 style="margin-top:14px">Scan QR ${scanMode === 's' ? 'Santri' : 'Ustadz/Ustadzah'}</h3>
   <p class="muted noprint">Pemindai aktif otomatis. Arahkan kamera ke QR untuk membaca data.</p>
   <div id="reader" style="margin-top:12px"></div><div id="scanNotice" aria-live="polite"></div>
-  <h3 style="margin-top:18px">Input manual / konfirmasi hasil scan</h3><div id="entryForm"></div></div>`;
+  <h3 style="margin-top:18px">${staffScanAllowed ? 'Input manual / konfirmasi hasil scan' : 'Konfirmasi hasil scan QR'}</h3><div id="entryForm"></div></div>`;
 };
 AFTER.scan = () => { drawEntryForm(); if (!pendingScan) startScan(); };
 function setScanMode(mode) {
@@ -690,6 +879,11 @@ function setScanMode(mode) {
   stopScan(); scanMode = mode; pendingScan = null; entryPersonId = ''; entryStudentName = ''; entryStudentClass = ''; go('scan');
 }
 function drawEntryForm() {
+  if (cloudAuthRole === 'ustadz' && !pendingScan) {
+    $('#entryForm').innerHTML = '<p class="muted">Untuk keamanan, absensi akun Ustadz hanya dapat dikirim setelah QR santri dipindai.</p>';
+    $('#scanNotice').innerHTML = '';
+    return;
+  }
   const isSantri = scanMode === 's';
   const people = isSantri ? db.santri : db.ustadz;
   const selectedId = pendingScan ? pendingScan.personId : Number(entryPersonId);
@@ -786,7 +980,7 @@ function doScan(code) {
   beep();
   const modeChanged = detectedMode !== scanMode;
   scanMode = detectedMode;
-  pendingScan = { t: detectedMode, personId: person.id, time: new Date() };
+  pendingScan = { t: detectedMode, personId: person.id, time: new Date(), qrCode: code };
   entryPersonId = String(person.id);
   if (detectedMode === 's') {
     entryStudentName = person.nama;
@@ -796,8 +990,10 @@ function doScan(code) {
   if (modeChanged) go('scan');
   else drawEntryForm();
 }
-function submitAttendance() {
+async function submitAttendance() {
+  if (!cloudAuthRole || !cloudAuthUserId) return toast('Login Supabase diperlukan untuk menyimpan absensi', 'err');
   const isSantri = scanMode === 's';
+  if (cloudAuthRole === 'ustadz' && (!isSantri || !pendingScan)) return toast('Akun Ustadz hanya dapat mengirim hasil scan QR santri', 'err');
   let personId, person, studentClass = '';
   if (isSantri) {
     const typedName = $('#entryStudentName').value.trim();
@@ -824,11 +1020,21 @@ function submitAttendance() {
     kitab: isSantri ? $('#entryKitab').value.trim() : '',
     tgl: localDate(at),
     jam: localTime(at),
-    keterangan: $('#entryStatus').value
+    keterangan: $('#entryStatus').value,
+    qrCode: pendingScan ? pendingScan.qrCode : '',
+    clientId: pendingScan ? (pendingScan.clientId || createAttendanceClientId()) : createAttendanceClientId()
   };
+  if (pendingScan) pendingScan.clientId = record.clientId;
+  try {
+    record.id = await insertCloudAttendance(record);
+  } catch (error) {
+    console.error('Kehadiran gagal disimpan ke Supabase:', error);
+    return toast('Absensi belum tersimpan. Periksa koneksi dan sesi Supabase, lalu coba lagi.', 'err');
+  }
+  db.kehadiran = db.kehadiran.filter(item => Number(item.id) !== Number(record.id) && item.clientId !== record.clientId);
   db.kehadiran.push(record);
   save();
-  toast('Kehadiran ' + person.nama + ' berhasil disimpan');
+  toast('Kehadiran ' + person.nama + ' berhasil disimpan dan disinkronkan');
   pendingScan = null;
   entryPersonId = ''; entryStudentName = ''; entryStudentClass = '';
   go('scan');
@@ -900,12 +1106,12 @@ function dlCard(id, filename) {
 PAGES.profil = () => `<div class="card"><h3>Ganti Password</h3><div class="bar"><input id="pl" type="password" placeholder="Password lama"><input id="pb" type="password" placeholder="Password baru (min. 6)"><button class="btn" onclick="chPw()">Simpan</button></div></div>
  ${admin() ? `<div class="card"><h3>Pengaturan Pondok</h3><div class="bar"><input id="sn" value="${esc(db.settings.nama)}"><button class="btn" onclick="db.settings.nama=$('#sn').value;save();brandUI();toast('Nama disimpan')">Simpan nama</button></div>
  <p style="margin:12px 0 4px"><b>Logo pondok</b></p><input type="file" accept="image/*" onchange="readImg(this,d=>{db.settings.logo=d;save();brandUI();toast('Logo diganti')},200)">
- <p class="muted" style="margin-top:14px">Data aplikasi tersimpan di browser ini; profil santri tersinkron melalui Supabase. <a href="#" onclick="if(confirm('Reset semua data ke contoh?')){localStorage.removeItem(KEY);logout()}">Reset data contoh</a></p></div>` : ''}`;
+ <p class="muted" style="margin-top:14px">Data aplikasi tersimpan di browser ini; profil santri dan absensi tersinkron melalui Supabase. <a href="#" onclick="if(confirm('Reset semua data ke contoh?')){localStorage.removeItem(KEY);logout()}">Reset data contoh</a></p></div>` : ''}`;
 async function chPw() {
   const oldPassword = $('#pl').value, newPassword = $('#pb').value;
   if (newPassword.length < 6) return toast('Password baru minimal 6 karakter', 'err');
   if (admin()) {
-    if (!cloudAdminActive) return toast('Sesi Admin Supabase tidak aktif', 'err');
+    if (cloudAuthRole !== 'admin') return toast('Sesi Admin Supabase tidak aktif', 'err');
     let result;
     try {
       result = await cloudClient.auth.signInWithPassword({ email: SUPABASE_ADMIN_EMAIL, password: oldPassword });
@@ -989,26 +1195,40 @@ setupPageScrollReveal();
 async function restoreSession() {
   const storedUser = sessionStorage.getItem('me');
   if (!storedUser) return;
-  if (storedUser === 'admin') {
+  if (storedUser === 'admin' || storedUser === 'ustadz') {
     if (!cloudClient) {
       sessionStorage.removeItem('me');
-      return toast('Koneksi Supabase tidak tersedia. Login Admin diperlukan.', 'err');
+      return toast('Koneksi Supabase tidak tersedia. Login ulang diperlukan.', 'err');
     }
+    const role = storedUser;
     try {
       const { data, error } = await cloudClient.auth.getSession();
       if (error) throw error;
-      const email = data.session && data.session.user && data.session.user.email;
-      if (!email || email.toLowerCase() !== SUPABASE_ADMIN_EMAIL) {
+      const authUser = data.session && data.session.user;
+      if (!authUser || !authUser.email || (role === 'admin' && authUser.email.toLowerCase() !== SUPABASE_ADMIN_EMAIL)) {
         sessionStorage.removeItem('me');
         return;
       }
+      const access = await getCloudAccess(authUser.id);
+      if (!access || access.app_role !== role) {
+        sessionStorage.removeItem('me');
+        await cloudClient.auth.signOut({ scope: 'local' });
+        return;
+      }
+      cloudAuthRole = role;
+      cloudAuthUserId = authUser.id;
       await syncSantriProfiles();
-      cloudAdminActive = true;
-      start({ u: 'admin', role: 'admin', nama: 'Administrator Pondok' });
+      await syncAttendanceRecords();
+      const user = role === 'admin'
+        ? { u: 'admin', role, nama: 'Administrator Pondok' }
+        : { u: 'ustadz', role, nama: access.display_name || (authUser.user_metadata || {}).full_name || 'Ustadz/Ustadzah' };
+      start(user);
+      watchCloudAttendance();
     } catch (error) {
-      console.error('Sesi Admin gagal dipulihkan:', error);
+      console.error('Sesi Supabase gagal dipulihkan:', error);
       sessionStorage.removeItem('me');
       await cloudClient.auth.signOut({ scope: 'local' });
+      cloudAuthRole = ''; cloudAuthUserId = '';
       toast('Gagal memuat data bersama. Login kembali setelah memeriksa koneksi Supabase.', 'err');
     }
     return;

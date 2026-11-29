@@ -1,6 +1,13 @@
 /* ===== DATA & PENYIMPANAN (localStorage) ===== */
 const $ = s => document.querySelector(s);
-const KEY = 'absensiSantri_v1', ADMIN_PASSWORD = 'ALMUPRIDE', ST = ['Hadir', 'Alfa', 'Izin', 'Sakit', 'Pulang'];
+const KEY = 'absensiSantri_v1', ST = ['Hadir', 'Alfa', 'Izin', 'Sakit', 'Pulang'];
+const SUPABASE_URL = 'https://trevbmjliqaxfggigxea.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Ww8rJuf7xnGyqyyTKSu4ow_1jXqoyyp';
+const SUPABASE_ADMIN_EMAIL = 'pontrenalmubarokah91@gmail.com';
+const cloudClient = window.supabase && typeof window.supabase.createClient === 'function'
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+  : null;
+let cloudAdminActive = false;
 const PONDOK_NAME = 'Pondok Pesantren Al-Mubarokah';
 const PONDOK_ARABIC_NAME = 'معهد الإسلامية المباركة';
 const PONDOK_LOGO = 'galeri/logo%20pondok.png';
@@ -79,6 +86,36 @@ const dateLabel = value => new Date(value + 'T00:00:00').toLocaleDateString('id-
 const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 let db = JSON.parse(localStorage.getItem(KEY) || 'null') || seed();
 const save = () => localStorage.setItem(KEY, JSON.stringify(db));
+const SANTRI_SYNC_CANCELLED = 'Inisialisasi sinkronisasi dibatalkan';
+async function writeSantriProfiles(profiles) {
+  if (!profiles.length) return;
+  const { error } = await cloudClient.from('santri_profiles').upsert(
+    profiles.map(profile => ({ id: profile.id, profile, updated_at: new Date().toISOString() })),
+    { onConflict: 'id' }
+  );
+  if (error) throw error;
+}
+async function syncSantriProfiles() {
+  if (!cloudClient) throw new Error('Koneksi Supabase tidak tersedia');
+  const { data, error } = await cloudClient.from('santri_profiles').select('id, profile').order('id');
+  if (error) throw error;
+  if (!data.length) {
+    if (!confirm('Database bersama masih kosong. Kirim data santri dari perangkat ini sebagai data awal? Lakukan ini dari perangkat yang memiliki data terbaru.')) {
+      throw new Error(SANTRI_SYNC_CANCELLED);
+    }
+    await writeSantriProfiles(db.santri);
+    return;
+  }
+  db.santri = data.map(row => {
+    if (!row.profile || typeof row.profile !== 'object') throw new Error('Data profil santri di Supabase tidak valid');
+    return { ...row.profile, id: Number(row.id), asal: row.profile.asal || '', foto: row.profile.foto || '' };
+  });
+  save();
+}
+async function deleteSantriProfile(id) {
+  const { error } = await cloudClient.from('santri_profiles').delete().eq('id', id);
+  if (error) throw error;
+}
 let dbUpdated = false;
 if (db.settings.nama === 'Pondok Pesantren Al-Hidayah') {
   db.settings.nama = PONDOK_NAME;
@@ -131,11 +168,11 @@ if (waliAccount) {
   dbUpdated = true;
 }
 if (!db.users.some(u => u.role === 'admin')) {
-  db.users.unshift({ u: 'admin', p: ADMIN_PASSWORD, role: 'admin', nama: 'Administrator Pondok' });
+  db.users.unshift({ u: 'admin', p: '', role: 'admin', nama: 'Administrator Pondok' });
   dbUpdated = true;
 }
-db.users.filter(user => user.role === 'admin' && user.p !== ADMIN_PASSWORD).forEach(user => {
-  user.p = ADMIN_PASSWORD;
+db.users.filter(user => user.role === 'admin' && user.p).forEach(user => {
+  user.p = '';
   dbUpdated = true;
 });
 if (!Array.isArray(db.kehadiran)) {
@@ -186,7 +223,7 @@ function seed() { // data contoh
   const ustadz = createStaffRoster();
   return {
     settings: { nama: PONDOK_NAME, logo: PONDOK_LOGO },
-    users: [{ u: 'admin', p: ADMIN_PASSWORD, role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: 'ustadz123', role: 'ustadz', nama: 'Ustadz/Ustadzah' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Muhammad Fajri' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Muhammad Fajri' }],
+    users: [{ u: 'admin', p: '', role: 'admin', nama: 'Administrator Pondok' }, { u: 'ustadz', p: 'ustadz123', role: 'ustadz', nama: 'Ustadz/Ustadzah' }, { u: 'wali santri', p: 'wali123', role: 'wali', ref: 1, nama: 'Wali dari Muhammad Fajri' }, { u: 'santri', p: 'santri123', role: 'santri', ref: 1, nama: 'Muhammad Fajri' }],
     santri, ustadz, absen: [], kehadiran: [], notes: {}
   };
 }
@@ -291,13 +328,55 @@ function togglePassword(button) {
   button.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
   button.setAttribute('aria-pressed', visible);
 }
-function login(e) {
+async function login(e) {
   e.preventDefault();
-  const u = db.users.find(x => x.u === $('#lu').value.trim() && x.p === $('#lp').value && x.role === $('#lr').value);
+  const username = $('#lu').value.trim(), password = $('#lp').value, role = $('#lr').value;
+  if (role === 'admin') {
+    if (!cloudClient) return toast('Koneksi Supabase tidak tersedia. Periksa koneksi internet.', 'err');
+    const email = username.toLowerCase() === 'admin' ? SUPABASE_ADMIN_EMAIL : username.toLowerCase();
+    if (email !== SUPABASE_ADMIN_EMAIL) return toast('Gunakan username admin atau email Admin Supabase', 'err');
+    let result;
+    try {
+      result = await cloudClient.auth.signInWithPassword({ email: SUPABASE_ADMIN_EMAIL, password });
+    } catch (error) {
+      console.error('Login Admin gagal menghubungi Supabase:', error);
+      return toast('Tidak dapat menghubungi Supabase. Periksa koneksi internet.', 'err');
+    }
+    if (result.error) return toast('Email atau password Admin Supabase salah', 'err');
+    if (!result.data.user || !result.data.user.email || result.data.user.email.toLowerCase() !== SUPABASE_ADMIN_EMAIL) {
+      await cloudClient.auth.signOut({ scope: 'local' });
+      return toast('Akun Supabase ini tidak diizinkan sebagai Admin', 'err');
+    }
+    try {
+      await syncSantriProfiles();
+    } catch (error) {
+      console.error('Sinkronisasi data santri gagal:', error);
+      await cloudClient.auth.signOut({ scope: 'local' });
+      const message = error.message === SANTRI_SYNC_CANCELLED
+        ? 'Sinkronisasi dibatalkan. Masuk dari perangkat dengan data terbaru.'
+        : 'Gagal memuat data bersama. Pastikan tabel Supabase sudah disiapkan.';
+      return toast(message, 'err');
+    }
+    cloudAdminActive = true;
+    sessionStorage.setItem('me', 'admin');
+    start({ u: 'admin', role: 'admin', nama: 'Administrator Pondok' });
+    return;
+  }
+  const u = db.users.find(x => x.u === username && x.p === password && x.role === role);
   if (!u) return toast('Username, password, atau peran salah', 'err');
   sessionStorage.setItem('me', u.u); start(u);
 }
-function logout() { sessionStorage.removeItem('me'); stopScan(); location.reload(); }
+async function logout() {
+  if (cloudAdminActive && cloudClient) {
+    const { error } = await cloudClient.auth.signOut();
+    if (error) {
+      console.error('Logout Supabase gagal:', error);
+      await cloudClient.auth.signOut({ scope: 'local' });
+    }
+  }
+  cloudAdminActive = false;
+  sessionStorage.removeItem('me'); stopScan(); location.reload();
+}
 function start(u) {
   me = u; $('#login').hidden = true; $('#app').hidden = false;
   startClock();
@@ -547,16 +626,47 @@ function formSantri(id) {
   <div class="bar"><button class="btn" onclick="saveSantri(${id || 0})">Simpan</button><button class="btn red" onclick="closeM()">Batal</button></div>`);
   window._foto = x.foto;
 }
-function saveSantri(id) {
+async function saveSantri(id) {
   const kelas = $('#fk').value.trim();
   const o = { kelompok: $('#fg').value, nis: $('#fn').value.trim(), nama: $('#fm').value.trim(), kelas: CLASS_ROMAN[kelas] || kelas, asal: $('#fa').value.trim(), foto: window._foto || '' };
   if (!o.nis || !o.nama) return toast('NIS dan nama wajib diisi', 'err');
   if (db.santri.some(s => s.nis === o.nis && s.id !== id)) return toast('NIS sudah dipakai', 'err');
-  id ? Object.assign(db.santri.find(s => s.id === id), o) : db.santri.push({ id: Math.max(0, ...db.santri.map(s => s.id)) + 1, ...o });
+  let savedStudent;
+  if (id) {
+    savedStudent = db.santri.find(s => s.id === id);
+    if (!savedStudent) return toast('Data santri tidak ditemukan', 'err');
+    Object.assign(savedStudent, o);
+  } else {
+    savedStudent = { id: Math.max(0, ...db.santri.map(s => s.id)) + 1, ...o };
+    db.santri.push(savedStudent);
+  }
   santriKelompok = o.kelompok;
-  save(); closeM(); go('santri'); toast('Data santri disimpan');
+  save(); closeM(); go('santri');
+  if (cloudAdminActive) {
+    try {
+      await writeSantriProfiles([savedStudent]);
+    } catch (error) {
+      console.error('Profil santri gagal disinkronkan:', error);
+      return toast('Data tersimpan di perangkat ini, tetapi gagal disinkronkan ke cloud', 'err');
+    }
+    return toast('Data santri tersimpan dan tersinkron');
+  }
+  toast('Data santri disimpan');
 }
-function delSantri(id) { if (confirm('Hapus santri ini beserta data kehadirannya?')) { db.santri = db.santri.filter(s => s.id !== id); db.kehadiran = db.kehadiran.filter(a => !(a.t === 's' && a.personId === id)); save(); go('santri'); } }
+async function delSantri(id) {
+  if (!confirm('Hapus santri ini beserta data kehadirannya?')) return;
+  if (cloudAdminActive) {
+    try {
+      await deleteSantriProfile(id);
+    } catch (error) {
+      console.error('Profil santri gagal dihapus dari cloud:', error);
+      return toast('Santri tidak dihapus karena gagal memperbarui data cloud', 'err');
+    }
+  }
+  db.santri = db.santri.filter(s => s.id !== id);
+  db.kehadiran = db.kehadiran.filter(a => !(a.t === 's' && a.personId === id));
+  save(); go('santri');
+}
 function readImg(inp, cb, max) { // perkecil gambar agar hemat penyimpanan
   const f = inp.files[0]; if (!f) return; const r = new FileReader();
   r.onload = () => { const i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', .8)); }; i.src = r.result; };
@@ -790,11 +900,30 @@ function dlCard(id, filename) {
 PAGES.profil = () => `<div class="card"><h3>Ganti Password</h3><div class="bar"><input id="pl" type="password" placeholder="Password lama"><input id="pb" type="password" placeholder="Password baru (min. 6)"><button class="btn" onclick="chPw()">Simpan</button></div></div>
  ${admin() ? `<div class="card"><h3>Pengaturan Pondok</h3><div class="bar"><input id="sn" value="${esc(db.settings.nama)}"><button class="btn" onclick="db.settings.nama=$('#sn').value;save();brandUI();toast('Nama disimpan')">Simpan nama</button></div>
  <p style="margin:12px 0 4px"><b>Logo pondok</b></p><input type="file" accept="image/*" onchange="readImg(this,d=>{db.settings.logo=d;save();brandUI();toast('Logo diganti')},200)">
- <p class="muted" style="margin-top:14px">Data tersimpan di browser ini. <a href="#" onclick="if(confirm('Reset semua data ke contoh?')){localStorage.removeItem(KEY);logout()}">Reset data contoh</a></p></div>` : ''}`;
-function chPw() {
-  if (me.p !== $('#pl').value) return toast('Password lama salah', 'err');
-  if ($('#pb').value.length < 6) return toast('Password baru minimal 6 karakter', 'err');
-  me.p = $('#pb').value; save(); $('#pl').value = $('#pb').value = ''; toast('Password diganti');
+ <p class="muted" style="margin-top:14px">Data aplikasi tersimpan di browser ini; profil santri tersinkron melalui Supabase. <a href="#" onclick="if(confirm('Reset semua data ke contoh?')){localStorage.removeItem(KEY);logout()}">Reset data contoh</a></p></div>` : ''}`;
+async function chPw() {
+  const oldPassword = $('#pl').value, newPassword = $('#pb').value;
+  if (newPassword.length < 6) return toast('Password baru minimal 6 karakter', 'err');
+  if (admin()) {
+    if (!cloudAdminActive) return toast('Sesi Admin Supabase tidak aktif', 'err');
+    let result;
+    try {
+      result = await cloudClient.auth.signInWithPassword({ email: SUPABASE_ADMIN_EMAIL, password: oldPassword });
+    } catch (error) {
+      console.error('Verifikasi password Admin gagal:', error);
+      return toast('Tidak dapat menghubungi Supabase', 'err');
+    }
+    if (result.error) return toast('Password lama salah', 'err');
+    const { error } = await cloudClient.auth.updateUser({ password: newPassword });
+    if (error) {
+      console.error('Password Admin gagal diperbarui:', error);
+      return toast('Password gagal diperbarui', 'err');
+    }
+    $('#pl').value = $('#pb').value = '';
+    return toast('Password Admin Supabase berhasil diganti');
+  }
+  if (me.p !== oldPassword) return toast('Password lama salah', 'err');
+  me.p = newPassword; save(); $('#pl').value = $('#pb').value = ''; toast('Password diganti');
 }
 
 /* ===== INIT ===== */
@@ -857,6 +986,35 @@ function observePageContent() {
 brandUI();
 setupLoginScrollReveal();
 setupPageScrollReveal();
-const su = db.users.find(u => u.u === sessionStorage.getItem('me'));
-if (su && MENU.some(m => m[3].includes(su.role))) start(su);
-else if (su) sessionStorage.removeItem('me');
+async function restoreSession() {
+  const storedUser = sessionStorage.getItem('me');
+  if (!storedUser) return;
+  if (storedUser === 'admin') {
+    if (!cloudClient) {
+      sessionStorage.removeItem('me');
+      return toast('Koneksi Supabase tidak tersedia. Login Admin diperlukan.', 'err');
+    }
+    try {
+      const { data, error } = await cloudClient.auth.getSession();
+      if (error) throw error;
+      const email = data.session && data.session.user && data.session.user.email;
+      if (!email || email.toLowerCase() !== SUPABASE_ADMIN_EMAIL) {
+        sessionStorage.removeItem('me');
+        return;
+      }
+      await syncSantriProfiles();
+      cloudAdminActive = true;
+      start({ u: 'admin', role: 'admin', nama: 'Administrator Pondok' });
+    } catch (error) {
+      console.error('Sesi Admin gagal dipulihkan:', error);
+      sessionStorage.removeItem('me');
+      await cloudClient.auth.signOut({ scope: 'local' });
+      toast('Gagal memuat data bersama. Login kembali setelah memeriksa koneksi Supabase.', 'err');
+    }
+    return;
+  }
+  const user = db.users.find(item => item.u === storedUser);
+  if (user && MENU.some(item => item[3].includes(user.role))) start(user);
+  else sessionStorage.removeItem('me');
+}
+restoreSession();

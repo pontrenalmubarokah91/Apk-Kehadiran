@@ -5,6 +5,7 @@ const SUPABASE_URL = 'https://trevbmjliqaxfggigxea.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Ww8rJuf7xnGyqyyTKSu4ow_1jXqoyyp';
 const SUPABASE_ADMIN_EMAIL = 'pontrenalmubarokah91@gmail.com';
 const SUPABASE_USTADZ_EMAIL = 'pontrenalmubarokah91+ustadz@gmail.com';
+const SUPABASE_WALI_EMAIL = 'pontrenalmubarokah91+walisantri@gmail.com';
 const cloudClient = window.supabase && typeof window.supabase.createClient === 'function'
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
   : null;
@@ -106,7 +107,13 @@ async function writeSantriProfiles(profiles) {
 }
 async function syncSantriProfiles() {
   if (!cloudClient) throw new Error('Koneksi Supabase tidak tersedia');
-  const { data, error } = await cloudClient.from('santri_profiles').select('id, profile').order('id');
+  let query;
+  if (cloudAuthRole === 'wali') {
+    query = cloudClient.from('wali_santri_view').select('id, nis, nama, kelas, kelompok').order('id');
+  } else {
+    query = cloudClient.from('santri_profiles').select('id, profile').order('id');
+  }
+  const { data, error } = await query;
   if (error) throw error;
   if (!data.length) {
     if (cloudAuthRole !== 'admin') throw new Error('Admin harus menginisialisasi data profil santri terlebih dahulu');
@@ -116,10 +123,20 @@ async function syncSantriProfiles() {
     await writeSantriProfiles(db.santri);
     return;
   }
-  db.santri = data.map(row => {
-    if (!row.profile || typeof row.profile !== 'object') throw new Error('Data profil santri di Supabase tidak valid');
-    return { ...row.profile, id: Number(row.id), asal: row.profile.asal || '', foto: row.profile.foto || '' };
-  });
+  if (cloudAuthRole === 'wali') {
+    db.santri = data.map(row => ({
+      id: Number(row.id),
+      nis: row.nis || '',
+      nama: row.nama || '',
+      kelas: row.kelas || '',
+      kelompok: row.kelompok || 'Belum ditentukan'
+    }));
+  } else {
+    db.santri = data.map(row => {
+      if (!row.profile || typeof row.profile !== 'object') throw new Error('Data profil santri di Supabase tidak valid');
+      return { ...row.profile, id: Number(row.id), asal: row.profile.asal || '', foto: row.profile.foto || '' };
+    });
+  }
   save();
 }
 function createAttendanceClientId() {
@@ -155,12 +172,39 @@ async function syncAttendanceRecords() {
   const loadRecords = async () => {
     const records = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await cloudClient.from('attendance_records')
-        .select('id, client_id, record')
-        .order('id')
-        .range(from, from + 999);
+      let query;
+      if (cloudAuthRole === 'wali') {
+        query = cloudClient.from('wali_attendance_view')
+          .select('id, person_id, nama, kelas, kegiatan, kitab, tgl, jam, keterangan')
+          .order('id')
+          .range(from, from + 999);
+      } else {
+        query = cloudClient.from('attendance_records')
+          .select('id, client_id, record')
+          .order('id')
+          .range(from, from + 999);
+      }
+      const { data, error } = await query;
       if (error) throw error;
-      records.push(...data);
+      if (cloudAuthRole === 'wali') {
+        records.push(...data.map(row => ({
+          id: row.id,
+          client_id: null,
+          record: {
+            t: 's',
+            personId: Number(row.person_id),
+            nama: row.nama,
+            kelas: row.kelas,
+            kegiatan: row.kegiatan,
+            kitab: row.kitab,
+            tgl: row.tgl,
+            jam: row.jam,
+            keterangan: row.keterangan
+          }
+        })));
+      } else {
+        records.push(...data);
+      }
       if (data.length < 1000) return records;
     }
   };
@@ -343,6 +387,7 @@ if (!Array.isArray(db.absen)) { db.absen = []; dbUpdated = true; }
 if (dbUpdated) save();
 let me = null, page = 'dashboard', chart = null, scanner = null, scannerGeneration = 0, scanAudioContext = null, tab = 's', lastScan = '', clockTimer = null;
 let santriKelompok = 'Banin', rekapKelompok = 'Banin', attendanceGroup = 'Banin', staffKelompok = 'Ustadz';
+let waliSearch = '', waliSelectedStudentId = null;
 let kartuJenis = 's';
 let scanMode = 's', pendingScan = null, entryPersonId = '', entryStudentName = '', entryStudentClass = '';
 let pageRevealObserver = null, pageRevealMutationObserver = null;
@@ -446,7 +491,8 @@ function brandUI() {
 const MENU = [
   ['dashboard', 'galeri/Dashboard.png', 'Dashboard', ['admin']],
   ['absensi', 'galeri/data%20kehadiran.jpg', 'Data Kehadiran', ['admin']],
-  ['rekap', 'galeri/rekap%20kehadiran.jpg', 'Rekap Kehadiran', ['admin', 'ustadz', 'wali']],
+  ['rekap', 'galeri/rekap%20kehadiran.jpg', 'Rekap Kehadiran', ['admin', 'ustadz']],
+  ['cari-santri', 'galeri/Data%20Santri.png', 'Cari Santri', ['wali']],
   ['analisis', 'galeri/analisis%20perkembangan.png', 'Analisis Perkembangan', ['admin']],
   ['santri', 'galeri/Data%20Santri.png', 'Data Santri', ['admin']],
   ['scan', 'galeri/Scanner%20QR.png', 'Scan Barcode', ['admin', 'ustadz']],
@@ -476,14 +522,16 @@ function togglePassword(button) {
 async function login(e) {
   e.preventDefault();
   const username = $('#lu').value.trim(), password = $('#lp').value, role = $('#lr').value;
-  if (role === 'admin' || role === 'ustadz') {
+  if (role === 'admin' || role === 'ustadz' || role === 'wali') {
     if (!cloudClient) return toast('Koneksi Supabase tidak tersedia. Periksa koneksi internet.', 'err');
-    const loginAlias = role === 'admin' ? 'admin' : 'ustadz';
+    const loginAlias = role === 'admin' ? 'admin' : role === 'ustadz' ? 'ustadz' : 'wali';
     const email = username.toLowerCase() === loginAlias
-      ? (role === 'admin' ? SUPABASE_ADMIN_EMAIL : SUPABASE_USTADZ_EMAIL)
+      ? (role === 'admin' ? SUPABASE_ADMIN_EMAIL : role === 'ustadz' ? SUPABASE_USTADZ_EMAIL : SUPABASE_WALI_EMAIL)
       : username.toLowerCase();
     if (role === 'admin' && email !== SUPABASE_ADMIN_EMAIL) return toast('Gunakan username admin atau email Admin Supabase', 'err');
-    if (!email.includes('@')) return toast(`Masukkan email akun ${role === 'admin' ? 'Admin' : 'Ustadz'} Supabase`, 'err');
+    if (role === 'wali' && email !== SUPABASE_WALI_EMAIL) return toast('Gunakan username wali atau email Wali Santri Supabase', 'err');
+    const roleLabel = role === 'admin' ? 'Admin' : role === 'ustadz' ? 'Ustadz' : 'Wali Santri';
+    if (!email.includes('@')) return toast(`Masukkan email akun ${roleLabel} Supabase`, 'err');
     let result;
     try {
       result = await cloudClient.auth.signInWithPassword({ email, password });
@@ -491,10 +539,10 @@ async function login(e) {
       console.error('Login Supabase gagal menghubungi server:', error);
       return toast('Tidak dapat menghubungi Supabase. Periksa koneksi internet.', 'err');
     }
-    if (result.error) return toast(`Email atau password ${role === 'admin' ? 'Admin' : 'Ustadz'} Supabase salah`, 'err');
+    if (result.error) return toast(`Email atau password ${roleLabel} Supabase salah`, 'err');
     if (!result.data.user || !result.data.user.email || result.data.user.email.toLowerCase() !== email) {
       await cloudClient.auth.signOut({ scope: 'local' });
-      return toast(`Akun Supabase ini tidak diizinkan sebagai ${role === 'admin' ? 'Admin' : 'Ustadz'}`, 'err');
+      return toast(`Akun Supabase ini tidak diizinkan sebagai ${roleLabel}`, 'err');
     }
     let access;
     try {
@@ -528,7 +576,9 @@ async function login(e) {
     }
     const user = role === 'admin'
       ? { u: 'admin', role, nama: 'Administrator Pondok' }
-      : { u: 'ustadz', role, nama: access.display_name || (result.data.user.user_metadata || {}).full_name || 'Ustadz/Ustadzah' };
+      : role === 'ustadz'
+        ? { u: 'ustadz', role, nama: access.display_name || (result.data.user.user_metadata || {}).full_name || 'Ustadz/Ustadzah' }
+        : { u: 'wali santri', role, nama: access.display_name || 'Wali Santri' };
     sessionStorage.setItem('me', user.u);
     start(user);
     watchCloudAttendance();
@@ -710,6 +760,56 @@ async function deleteAttendance(id) {
   }
   db.kehadiran = db.kehadiran.filter(item => Number(item.id) !== Number(id));
   save(); drawAbs(); toast('Catatan kehadiran berhasil dihapus');
+}
+
+// -- Cari Santri untuk Wali
+PAGES['cari-santri'] = () => `<div class="card wali-search">
+  <h3>Cari Santri</h3>
+  <p class="muted">Ketik nama atau NIS untuk menampilkan hasil dan rekap kehadirannya.</p>
+  <label>Nama atau NIS<input id="waliSearchInput" type="search" value="${esc(waliSearch)}" placeholder="Contoh: Muhammad Fajri atau 2026001" oninput="renderWaliSearch(this.value)" autocomplete="off"></label>
+  <div id="waliSearchResults"></div>
+</div>`;
+AFTER['cari-santri'] = () => renderWaliSearch(waliSearch);
+function selectWaliStudent(id) {
+  waliSelectedStudentId = Number(id);
+  renderWaliSearch(waliSearch);
+}
+function renderWaliSearch(query) {
+  waliSearch = typeof query === 'string' ? query : waliSearch;
+  const input = $('#waliSearchInput');
+  if (input && input.value !== waliSearch) input.value = waliSearch;
+  const normalized = waliSearch.trim().toLocaleLowerCase();
+  const results = $('#waliSearchResults');
+  if (!results) return;
+  if (!normalized) {
+    waliSelectedStudentId = null;
+    results.innerHTML = '<p class="muted">Mulai mengetik untuk mencari santri.</p>';
+    return;
+  }
+  const matches = db.santri.filter(s =>
+    s.nama.toLocaleLowerCase().includes(normalized) ||
+    String(s.nis).toLocaleLowerCase().includes(normalized)
+  ).slice(0, 20);
+  if (!matches.length) {
+    waliSelectedStudentId = null;
+    results.innerHTML = '<p class="muted">Santri tidak ditemukan.</p>';
+    return;
+  }
+  if (waliSelectedStudentId && !matches.some(s => s.id === waliSelectedStudentId)) waliSelectedStudentId = null;
+  if (!waliSelectedStudentId) waliSelectedStudentId = matches[0].id;
+  const selected = db.santri.find(s => s.id === waliSelectedStudentId) || matches[0];
+  const studentOptions = matches.map(s => `<button type="button" class="btn sm ${s.id === selected.id ? 'gold' : ''}" style="margin:4px" onclick="selectWaliStudent(${s.id})">${esc(s.nama)} · ${esc(s.nis)}</button>`).join('');
+  const records = db.kehadiran
+    .filter(a => a.t === 's' && Number(a.personId) === Number(selected.id))
+    .sort((a, b) => `${b.tgl} ${b.jam}`.localeCompare(`${a.tgl} ${a.jam}`));
+  results.innerHTML = `<div class="wali-student-options">${studentOptions}</div>
+    <div class="res" style="margin-top:12px;align-items:flex-start">
+      <div><b>${esc(selected.nama)}</b><br>NIS ${esc(selected.nis)} · ${esc(selected.kelas)} · ${esc(selected.kelompok || 'Belum ditentukan')}</div>
+    </div>
+    <h3 style="margin-top:16px">Rekap Kehadiran</h3>
+    ${records.length ? `<div style="overflow-x:auto"><table><tr><th>Tanggal</th><th>Waktu</th><th>Kegiatan</th><th>Kitab</th><th>Keterangan</th></tr>${records.map(a =>
+      `<tr><td>${dateLabel(a.tgl)}</td><td>${esc(a.jam)}</td><td>${esc(a.kegiatan || '-')}</td><td>${esc(a.kitab || '-')}</td><td>${esc(a.keterangan)}</td></tr>`
+    ).join('')}</table></div>` : '<p class="muted">Belum ada rekap kehadiran.</p>'}`;
 }
 
 // -- Rekap
@@ -1195,17 +1295,20 @@ setupPageScrollReveal();
 async function restoreSession() {
   const storedUser = sessionStorage.getItem('me');
   if (!storedUser) return;
-  if (storedUser === 'admin' || storedUser === 'ustadz') {
+  if (storedUser === 'admin' || storedUser === 'ustadz' || storedUser === 'wali santri') {
     if (!cloudClient) {
       sessionStorage.removeItem('me');
       return toast('Koneksi Supabase tidak tersedia. Login ulang diperlukan.', 'err');
     }
-    const role = storedUser;
+    const role = storedUser === 'wali santri' ? 'wali' : storedUser;
     try {
       const { data, error } = await cloudClient.auth.getSession();
       if (error) throw error;
       const authUser = data.session && data.session.user;
-      if (!authUser || !authUser.email || (role === 'admin' && authUser.email.toLowerCase() !== SUPABASE_ADMIN_EMAIL)) {
+      if (!authUser || !authUser.email ||
+        (role === 'admin' && authUser.email.toLowerCase() !== SUPABASE_ADMIN_EMAIL) ||
+        (role === 'ustadz' && authUser.email.toLowerCase() !== SUPABASE_USTADZ_EMAIL) ||
+        (role === 'wali' && authUser.email.toLowerCase() !== SUPABASE_WALI_EMAIL)) {
         sessionStorage.removeItem('me');
         return;
       }
@@ -1221,7 +1324,9 @@ async function restoreSession() {
       await syncAttendanceRecords();
       const user = role === 'admin'
         ? { u: 'admin', role, nama: 'Administrator Pondok' }
-        : { u: 'ustadz', role, nama: access.display_name || (authUser.user_metadata || {}).full_name || 'Ustadz/Ustadzah' };
+        : role === 'ustadz'
+          ? { u: 'ustadz', role, nama: access.display_name || (authUser.user_metadata || {}).full_name || 'Ustadz/Ustadzah' }
+          : { u: 'wali santri', role, nama: access.display_name || 'Wali Santri' };
       start(user);
       watchCloudAttendance();
     } catch (error) {
